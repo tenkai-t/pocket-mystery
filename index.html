@@ -219,12 +219,12 @@ function compose(c,e,a,f){const d=D.chars[c],AA=d.anims[a],fr=AA[f%AA.length],ox
  return G}
 
 function draw(cv,G,sc){const H=G.length,W=G[0].length;cv.width=W*sc;cv.height=H*sc;const x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);
- for(let y=0;y<H;y++)for(let i=0;i<W;i++){if(G[y][i]){x.fillStyle=G[y][i];x.fillRect(i*sc,y*sc,sc,sc)}else{let o=false;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const xx=i+a,yy=y+b;if(xx>=0&&xx<W&&yy>=0&&yy<H&&G[yy][xx]){o=true;break}}if(o){x.fillStyle='#2a1f3d';x.fillRect(i*sc,y*sc,sc,sc)}}}}
+ for(let y=0;y<H;y++)for(let i=0;i<W;i++){if(G[y][i]){x.fillStyle=G[y][i];x.fillRect(i*sc,y*sc,sc,sc)}}}
 function loop(){clearTimeout(timer);const fr=D.chars[ch].anims[an];fi=fi%fr.length;const G=compose(ch,S.cur[ch]||{},an,fi);const wide=G[0].length>40;draw(big,G,wide?3:9);draw(small,G,wide?1:3);const d=fr[fi].d;fi++;timer=setTimeout(loop,d)}
 function thumb(c,id){const cells=D.chars[c].items[id];const xs=cells.map(a=>a[0]),ys=cells.map(a=>a[1]);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
  const w=x1-x0+3,h=y1-y0+3;const G=Array.from({length:h},()=>Array(w).fill(null));cells.forEach(([x,y,k])=>G[y-y0+1][x-x0+1]=D.pal[k]);
  const cv=document.createElement('canvas');const sc=Math.max(1,Math.floor(Math.min(120/w,44/h)));cv.width=w*sc;cv.height=h*sc;const x=cv.getContext('2d');
- for(let j=0;j<h;j++)for(let i=0;i<w;i++){if(G[j][i]){x.fillStyle=G[j][i];x.fillRect(i*sc,j*sc,sc,sc)}else{for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const xx=i+a,yy=j+b;if(xx>=0&&xx<w&&yy>=0&&yy<h&&G[yy][xx]){x.fillStyle='#2a1f3d';x.fillRect(i*sc,j*sc,sc,sc);break}}}}return cv}
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){if(G[j][i]){x.fillStyle=G[j][i];x.fillRect(i*sc,j*sc,sc,sc)}}return cv}
 function ui(){const ct=document.getElementById('ctabs');ct.innerHTML='';for(const c in NAMES){const b=document.createElement('button');b.textContent=NAMES[c];if(c===ch)b.className='on';b.onclick=()=>{ch=c;if(!animList(c).some(x=>x[0]===an))an='idle';fi=0;ui()};ct.appendChild(b)}
  const at=document.getElementById('atabs');at.innerHTML='';for(const[a,n]of animList(ch)){const b=document.createElement('button');b.textContent=n;if(a===an)b.className='on';b.onclick=()=>{an=a;fi=0;ui()};at.appendChild(b)}
  if(mode==='dress')loop()}
@@ -329,7 +329,7 @@ for(const it of room.items)if(it.t==='photo'&&photos[it.pid]&&!photos[it.pid].o)
 function saveRoom(){st.set('mv_room2',JSON.stringify(room))}
 function sprFromGrid(G,flip){const H=G.length,Wd=G[0].length;const cv=document.createElement('canvas');cv.width=Wd+2;cv.height=H+2;const x=cv.getContext('2d');
  const at=(i,j)=>(i<0||j<0||i>=Wd||j>=H)?null:G[j][flip?Wd-1-i:i];
- for(let j=-1;j<=H;j++)for(let i=-1;i<=Wd;i++){const c=at(i,j);if(c){x.fillStyle=c;x.fillRect(i+1,j+1,1,1)}else{for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){if(at(i+a,j+b)){x.fillStyle='#2a1f3d';x.fillRect(i+1,j+1,1,1);break}}}}
+ for(let j=0;j<H;j++)for(let i=0;i<Wd;i++){const c=at(i,j);if(c){x.fillStyle=c;x.fillRect(i+1,j+1,1,1)}}
  return cv}
 const fcache={};
 function vDims(t,r){const m=FUR[t];if(r===1&&m.r1)return{w:m.w1,h:m.h1,G:m.r1};if(r===2&&m.r2)return{w:m.w2,h:m.h2,G:m.r2};if(r===3&&m.r1)return{w:m.w1,h:m.h1,G:m.r1,fl:1};if(r===3)return{w:m.w,h:m.h,G:m.r,fl:1};return{w:m.w,h:m.h,G:m.r}}
@@ -1213,9 +1213,8 @@ function R_(x,c,a,b,w,h){x.fillStyle=c;x.fillRect(a,b,w,h)}
 function disc(x,c,cx,cy,r){x.fillStyle=c;for(let j=-r;j<=r;j++){const w=Math.floor(Math.sqrt(r*r-j*j));x.fillRect(Math.round(cx-w),Math.round(cy+j),w*2+1,1)}}
 function outl(cv){const w=cv.width,h=cv.height,o=mkCv(w+2,h+2),ox=o.getContext('2d'),d=cv.getContext('2d').getImageData(0,0,w,h).data,dst=ox.createImageData(w+2,h+2),e=dst.data;
  const A=(x,y)=>(x<0||y<0||x>=w||y>=h)?0:d[(y*w+x)*4+3];
- for(let y=-1;y<=h;y++)for(let x=-1;x<=w;x++){const i=((y+1)*(w+2)+(x+1))*4;
-  if(A(x,y)>40){const j=(y*w+x)*4;e[i]=d[j];e[i+1]=d[j+1];e[i+2]=d[j+2];e[i+3]=255}
-  else if(A(x+1,y)>40||A(x-1,y)>40||A(x,y+1)>40||A(x,y-1)>40){e[i]=42;e[i+1]=31;e[i+2]=61;e[i+3]=255}}
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=((y+1)*(w+2)+(x+1))*4;
+  if(A(x,y)>40){const j=(y*w+x)*4;e[i]=d[j];e[i+1]=d[j+1];e[i+2]=d[j+2];e[i+3]=255}}
  ox.putImageData(dst,0,0);return o}
 const SPR={};
 function spr(key,w,h,fn){if(SPR[key])return SPR[key];const c=mkCv(w,h),x=c.getContext('2d');fn(x);return SPR[key]=outl(c)}
