@@ -630,6 +630,97 @@ window.Pocket=(()=>{
  });
 
 
+// 8. Japan time, offline; rewards are unique to the assignment, not the attempt.
+ const dayNumber=()=>Math.floor(Date.parse(dayKey())/86400000);
+ const weekNumber=(d=dayNumber())=>Math.floor((d+3)/7);
+ const weekDays=['月','火','水','木','金','土','日'];
+ function dailyMaze(seed){
+  let squares=new Set([0]),stack=[0],dirs=[-9,1,9,-1],i=0;
+  while(stack.length){
+   let a=stack.at(-1),d=dirs.filter(k=>{let b=a+2*k;return b>=0&&b<81&&Math.abs(b%9-a%9)<=2&&!squares.has(b)});
+   if(!d.length){stack.pop();continue}
+   let k=d[Math.floor(hsh(seed,i++,27)*d.length)];
+   squares.add(a+k);squares.add(a+2*k);stack.push(a+2*k)
+  }
+  let list=[...squares].filter(x=>x!==0&&x!==80);
+  return {squares,keys:mix(list,seed).slice(0,3)}
+ }
+ function award(id,t){
+  if(!book.stamps[id]){book.stamps[id]=1;book.fruit++;save();sfx('gate');t+='　星の実 ＋１'}
+  daily();tip(t)
+ }
+ function maze(d){
+  view('日替わり星の迷宮',daily);put('３つの星を集めて扉へ。となりのマスをタップしても移動できるよ。','pm-card');
+  const {squares,keys}=dailyMaze(d),need=new Set(keys);let pos=0,moves=0,cv=mkCv(324,324),g=cv.getContext('2d');body.append(cv);cv.style='display:block;width:min(100%,36dvh);touch-action:none;margin:auto';
+  let desc=put(null,'pm-caption');
+  function draw(){
+   R_(g,'#272343',0,0,324,324);
+   for(let v of squares){let x=(v%9)*36,y=Math.floor(v/9)*36;
+    R_(g,'#59477d',x,y,36,36);R_(g,'#77619a',x+2,y+2,32,31);
+    if(need.has(v))sym11(g,'star',x+18,y+18,13,'#ffe188','#5b3727');
+    if(v===80){R_(g,'#352547',x+7,y+4,22,29);R_(g,need.size?'#a67459':'#7de9c4',x+10,y+7,16,24);R_(g,'#ffcf67',x+19,y+17,4,4)}
+    if(v===pos)g.drawImage(charIcon(order[0]),x+2,y+1,32,34)
+   }
+   desc.textContent='★ '+(3-need.size)+' / 3　・　'+moves+' 歩'
+  }
+  function move(to){
+   if(!squares.has(to)||Math.abs(pos%9-to%9)+Math.abs(Math.floor(pos/9)-Math.floor(to/9))!==1)return;
+   pos=to;moves++;if(need.delete(to))sfx('pick');draw();
+   if(pos===80&&!need.size){book.bestMaze=Math.min(book.bestMaze||Infinity,moves);award('m'+d,moves+'歩で脱出！')}
+  }
+  cv.onclick=e=>{let r=cv.getBoundingClientRect();move(Math.floor((e.clientX-r.x)*9/r.width)+9*Math.floor((e.clientY-r.y)*9/r.height))};
+  let r=row();for(let [label,k] of [['←',-1],['↑',-9],['↓',9],['→',1]])btn(label,()=>move(pos+k),r);draw()
+ }
+ const seasons=['初詣のおみくじ','雪あかりの小径','ひな祭り','桜の道','こいのぼり','雨の日の図書館','七夕の短冊','夏祭り','十五夜','仮装パレード','もみじの庭','星降るクリスマス'];
+ const events=[
+ ['「い・ろ・は・に・ほ」を逆から読むと？','ほにはろい','いろはにほ'],
+ ['六角形の雪の結晶が５つ。角は全部で？','30','25'],
+ ['ひな壇に３人、５人、７人。合わせて何人？','15','12'],
+ ['桜の花びらを５枚ずつ７組に。全部で何枚？','35','30'],
+ ['風が西から東へ。風上を向くこいのぼりの口は？','西','東'],
+ ['９時から正午まで本を読むと何分？','180','120'],
+ ['短冊に「たぬき」とある。「たほたした」から「た」を抜くと？','ほし','たほし'],
+ ['屋台は右から４番目、左から５番目。全部で何軒？','8','9'],
+ ['15個の団子を同じ数ずつ３皿に。１皿は？','5','6'],
+ ['かぼちゃは２個で１組。13個で何組できる？','6','7'],
+ ['赤が８枚、黄が５枚。赤を何枚取ると同じ？','3','2'],
+ ['星飾りは２個から始まり、段ごとに２倍。４段目はいくつ？','16','8']
+ ];
+ function weekly(d){
+  let week=weekNumber(d),idx=(d+3)%7,code=mix(['青','白','金','緑','紅','紫','銀'],week),drop=mix(['庭','塔','港','森','池','丘','駅'],week+81);
+  let wanted=(week*3+1)%7;
+  view('週替わり事件簿',daily);
+  put('姿を消した星の配達人。最後の手紙には「'+code[wanted]+'の印の場所で待つ」とだけ書かれている。','pm-card');
+  put('月曜から１日１通、証言が届くよ。前の曜日もまとめて調べられます。');
+  for(let j=0;j<7;j++){
+   let k='w'+week+'-'+j;
+   let b=btn(weekDays[j]+'曜　'+(book.stamps[k]?code[j]+'の印は「'+drop[j]+'」':j<=idx?'封を開ける':'まだ届いていません'),()=>{
+    let q=riddle(week*7+j);q.title=weekDays[j]+'曜の手紙';
+    challenge(q,()=>{book.stamps[k]=1;save();weekly(d)},()=>weekly(d))
+   });b.disabled=j>idx||!!book.stamps[k]
+  }
+  let b=btn('配達人の行き先を推理',()=>challenge({title:'最後の手紙',q:code[wanted]+'の印があるのは？',answer:drop[wanted],choices:drop.filter(t=>t!==drop[wanted])},()=>award('w'+week,'配達人の落とした星を届けたよ'),()=>weekly(d)));
+  b.disabled=!book.stamps['w'+week+'-'+wanted]&&code.filter((_,j)=>book.stamps['w'+week+'-'+j]).length<6
+ }
+ function daily(){
+  let d=dayNumber(),m=Number(dayKey().slice(5,7))-1,week=weekNumber(d);
+  view('本日の依頼');put(dayKey()+'　日本時間　・　初回は星の実をプレゼント','pm-caption');
+  const task=(id,t,f)=>btn((book.stamps[id]?'✓　':'◇　')+t,f);
+  let q=riddle(d*7+3);q.title='今日の謎解き';
+  task('q'+d,q.title,()=>challenge(q,()=>award('q'+d,q.why),daily));
+  task('m'+d,'日替わり星の迷宮',()=>maze(d));
+  task('w'+week,'週替わり事件簿　消えた配達人',()=>weekly(d));
+  let [t,v,a]=events[m],key=dayKey().slice(0,7);
+  task(key,seasons[m],()=>challenge({title:seasons[m],q:t,answer:v,choices:[a]},()=>award(key,'季節の印を獲得！'),daily));
+  put('これまでの依頼達成　'+Object.keys(book.stamps).filter(k=>!/^w\d+-/.test(k)).length+'件','pm-card')
+ }
+ boots.push(()=>{
+  book.stamps??={};pages.unshift(['本日の依頼',daily]);api.daily=daily;api.maze=dailyMaze;api.today=dayNumber;
+  let shortcut=btn('本日の依頼',daily,$('pg3').querySelector('#stgbtn').parentNode);
+  document.head.append(el('style','#pg3 .mini button{padding:8px 3px}#pg3 .mini{gap:3px}#handbook summary{padding:8px 0;font-weight:bold}'));
+ });
+
+
  // EXTENSIONS
  return api
 })();
