@@ -204,7 +204,7 @@ window.Pocket=(()=>{
    m.areas.forEach((id,i)=>{if(clearedStage(id))high=Math.max(high,i+2)});EX.maxm[k]=Math.min(m.areas.length,high)}
  });
  const flag=(key,n=AREA)=>'pm'+key+n;
- function panel(q,back){view(q.title,back);for(const k of ['a','b'])if(EX.f[flag(k)])put(q[k],'pm-card');let t=put(q.q,'pm-caption');ruby(t)}
+ function panel(q,back){view(q.title,back);for(const k of ['a','b'])if(EX.f[flag(k)])q[k]&&put(q[k],'pm-card');let t=put(q.q,'pm-caption');ruby(t)}
  function mix(list,n=AREA){return list.map((item,i)=>[item,hsh(i+4,n+3,771)]).sort((a,b)=>a[1]-b[1]).map(a=>a[0])}
  function challenge(q,done,back=close){
   panel(q,back);
@@ -566,6 +566,67 @@ window.Pocket=(()=>{
    if(type==='pointerup'||type==='pointercancel'){let tap=Math.hypot(x-dragPiece[2],y-dragPiece[3])<8;dragPiece=null;save();
     if(tap){sfx('pick');if(activePiece===3){book.clock=true;record('振り子時計の裏','「北、西、星。針を９時に重ねたら、星の地図をひらけ」');save();tip('時計の裏の暗号を探偵手帳に写したよ')}else tip(decor[activePiece][1]+'　✦　'+AREAS[decor[activePiece][0]].name)}}},true);
   api.floor=changeFloor;api.dress=wardrobe;api.garden=garden;api.catalogue=catalogue;
+ });
+
+
+// 7. Per-stage medals and optional searches
+ const ranks=['かけだし探検家','見習い探偵','ひらめきの探偵','一人前の名探偵','真実の探究者','星読みの賢者','伝説の名探偵','ミステリーマスター'];
+ const thresholds=[0,3,12,30,60,120,240,360];
+ const medals=n=>[clearedStage(n),!!book.gems[n],!!book.bonus[n]];
+ const stars=()=>Object.keys(AREAS).reduce((a,n)=>a+medals(+n).filter(Boolean).length,0);
+ function rank(){let s=stars();return thresholds.filter(k=>s>=k).length-1}
+ function label(n){return medals(n).map(k=>k?'★':'☆').join('')}
+ let spotId,spot,radar=0;
+ function hidden(){
+  if(spotId===AREA)return spot;
+  spotId=AREA;
+  let [u,v]=AREAS[AREA].start,q=[[u,v]],seen=new Set([u+','+v]),ok=[];
+  for(let [x,y] of q){
+   if(y>9&&Math.abs(x-u)+Math.abs(y-v)>3&&!OBJ.some(o=>x===o.x&&y===o.y))ok.push([x*48+24,y*48+30]);
+   for(let [i,j] of [[x-1,y],[x+1,y],[x,y+1],[x,y-1]]){let k=i+','+j;
+    if(!seen.has(k)&&j>=9&&canStand(i*48+24,j*48+30)){q.push([i,j]);seen.add(k)}}}
+  spot=ok[(AREA*13)%ok.length]||[u*48+24,v*48+30];return spot
+ }
+ function searchGem(){
+  let [a,b]=hidden(),dist=Math.hypot(leader().x-a,leader().y-b);
+  if(dist>44&&!(book.tool==='磁石の釣り竿'&&dist<138)){
+   radar=performance.now()+20000;close();setMode('explore');tip('入口付近の光る星を探そう。近づいたら「しらべる」');return
+  }
+  book.gems[AREA]=true;save();close();sfx('ok');tip('隠し宝物を見つけた！ ★ ＋１')
+ }
+ actions.unshift(o=>{if(o||book.gems[AREA])return false;let [a,b]=hidden();if(Math.hypot(leader().x-a,leader().y-b)>44)return false;searchGem();return true});
+ layers.push((g,t)=>{if(book.gems[AREA])return;let [a,b]=hidden(),x=a-xcam[0],y=b-xcam[1];
+  if(t<radar||book.tool==='古びた鍵'){
+   sym11(g,'star',Math.max(17,Math.min(367,x)),Math.max(17,Math.min(457,y)),12,'#ffdb50','#654044');light(g,x,y,32,.5)
+  }else if(t%2400<740)sym11(g,'star',x,y,5,'#fffbad','#a57530')
+ });
+ function riddle(n){
+  let a=2+n%8,b=1+Math.floor(n/8)%9,c=2+Math.floor(n/5)%6;
+  let [q,v,why]=[
+   ['★＋★＝'+2*a+'、★＋月＝'+(a+b)+'。月はいくつ？',b,'★は'+a+'。'],
+   [''+a+'、'+(a+c)+'、'+(a+2*c)+'… 同じ間隔なら次は？',a+3*c,c+'ずつ増える。'],
+   [a+'人が１回ずつ、全員と握手。全部で何回？',a*(a-1)/2,'全員の回数の合計を２で割る。'],
+   ['今は'+a+'時。'+(12+b)+'時間後は12時間時計で何時？',(a+b-1)%12+1,'12時間でひと回り。'],
+   ['一辺'+a+'cmの正方形を横に'+b+'個、隙間なく並べた。外周は何cm？',2*a*(b+1),'たてと横の合計を２倍。'],
+   ['１段目は'+a+'個。１段ごとに１個増やすと'+c+'段で全部いくつ？',a*c+c*(c-1)/2,'初めと終わりの個数を足し、段数をかけて２で割る。']
+  ][n%6];
+  return {title:'星の特別問題',q,why,answer:String(v),choices:[],type:'number'}
+ }
+ function medalsPage(){
+  view('探偵ライセンス');let i=rank(),s=stars();put('RANK '+(i+1)+'　'+ranks[i]+'　★ '+s+' / '+Object.keys(AREAS).length*3,'pm-card');
+  if(i<7)put('次のランクまであと '+(thresholds[i+1]-s)+' 星');
+  put(name()+'　'+label(AREA),'pm-caption');put('① クリア　② 隠し宝物　③ 特別問題');
+  btn(book.gems[AREA]?'宝物を発見済み':'宝物を探す',searchGem).disabled=!!book.gems[AREA];
+  btn(book.bonus[AREA]?'特別問題は解決済み':'特別問題に挑戦',()=>{let q=riddle(AREA);challenge(q,()=>{book.bonus[AREA]=true;save();medalsPage();tip(q.why+'　★ ＋１')},medalsPage)}).disabled=!!book.bonus[AREA];
+  for(let m of Object.values(MODES)){let a=el('details'),count=m.areas.filter(clearedStage).length;a.append(el('summary',m.label+'　'+count+' / '+m.areas.length));body.append(a);
+   for(let n of m.areas)put(label(n)+'　'+AREAS[n].name,'line',a)}
+ }
+ boots.push(()=>{
+  book.gems??={};book.bonus??={};
+  badges.push(()=>btn('★ '+stars()+'　'+ranks[rank()]+'　›　'+label(AREA),medalsPage));
+  let oldSel=renderStageSel;renderStageSel=()=>{oldSel();let ids=MODES[stgMode].areas;$('stgList').querySelectorAll('.stgB').forEach((b,j)=>b.querySelector('small').prepend(label(ids[j])+'　'))};
+  let oldSave=saveEx;saveEx=()=>{if(AREA<10&&clearedStage(AREA))EX.maxm.kids=Math.max(EX.maxm.kids,AREA+1);oldSave()};
+  api.medals=medalsPage;api.stars=stars;api.hidden=hidden;api.riddle=riddle;
  });
 
 
