@@ -1,0 +1,178 @@
+// Pocket Mystery • 星を追う探偵団
+'use strict';
+window.Pocket=(()=>{
+ const boots=[],setup=[],gates=[],actions=[],layers=[],jobs=[],pages=[],badges=[],marks=[];
+ const $=id=>document.getElementById(id), keys=['mv_explore1','mv_room2','mv_dress1','mv_photos1','mv_detective'];
+ let book,modal,body,bar,route=[],tipTimer,pin,tx,ty,walking=false;
+ const name=()=>AREAS[AREA].name;
+ const el=(tag,txt,cl)=>{let n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cl)n.className=cl;return n};
+ function put(t,c='line',p=body){let n=el('div',t,c);p.append(n);return n}
+ function row(p=body){return put(null,'pm-row',p)}
+ function btn(t,fn,p=body,c=''){let n=el('button',t,c);n.type='button';n.onclick=fn;p.append(n);return n}
+ function tip(t){let n=$('pmtip');n.textContent=t;n.hidden=false;clearTimeout(tipTimer);tipTimer=setTimeout(()=>n.hidden=true,2800)}
+ function save(){
+  try{localStorage.setItem(SK('mv_detective'),JSON.stringify(book));return true}
+  catch(e){tip('保存容量が不足しています。写真を減らしてね');return false}
+ }
+ function stop(){route=[];if(walking)dir={x:0,y:0};walking=false}
+ function close(){modal.close()}
+ function view(t,back=home){stop();stickUp();bar.replaceChildren();body.replaceChildren();
+  if(back)btn('‹ 戻る',back,bar);bar.append(el('strong',t));btn('閉じる',close,bar);
+  if(!modal.open)modal.showModal();modal.scrollTop=0;return body}
+ function home(){view('星あかりの探偵手帳',null);
+  put('FILE '+String(SLOT).padStart(2,'0')+'　✦　'+name(),'pm-caption');
+  for(const fn of badges)fn();
+  const grid=put(null,'pm-grid');for(const [s,f] of pages)btn(s,f,grid);
+  if(book.history.length)put('最近の会話　'+book.history.at(-1),'pm-card')
+ }
+ function log(t){if(!t||book.history.at(-1)===t)return;book.history=[...book.history,t].slice(-50);save()}
+ function record(k,text){if(!book.clues[k]){book.clues[k]=text;save()}}
+ function clues(){return {...Object.fromEntries(EX.notes.filter(k=>NOTES[k]).map(k=>NOTES[k])),...book.clues}}
+ function library(fav=false){view(fav?'お気に入り':'証拠と発見');let n=0;
+  for(const [t,v] of Object.entries(clues()).reverse()){let on=book.fav.includes(t);if(fav&&!on)continue;n++;let card=put(null,'pm-card');
+   btn((on?'★ ':'☆ ')+t,()=>{book.fav=on?book.fav.filter(k=>k!==t):book.fav.concat(t);save();library(fav)},card,'mark');put(v,'line',card)}
+  if(!n)put('調べたことがここに残るよ。☆でお気に入りに登録しよう。')}
+ function board(){
+  view('推理ボード');let ts=Object.keys(clues());put('関係のある証拠を２つ選ぼう。線をタップすると外せるよ。');
+  let a,links=put(null,'pm-links'),list=put(null,'pm-grid');
+  for(const [i,p] of book.links.entries())btn(p.join(' ━ '),()=>{book.links.splice(i,1);save();board()},links);
+  for(const t of ts)btn(t,e=>{if(!a){a=t;e.currentTarget.classList.add('sel');return}if(a!==t&&!book.links.some(p=>p.includes(a)&&p.includes(t)))book.links.push([a,t]);save();board()},list)
+ }
+ function sketch(){
+  view('自由メモ');let cv=mkCv(560,420),g=cv.getContext('2d'),down=false;cv.className='pm-pad';body.append(cv);
+  function draw(){g.fillStyle='#fff8da';g.fillRect(0,0,560,420);g.fillStyle='#c6bba2';for(let i=12;i<560;i+=24)for(let j=12;j<420;j+=24)g.fillRect(i,j,2,2);
+   g.lineWidth=4;g.lineCap='round';g.strokeStyle='#423258';for(let path of book.lines){g.beginPath();for(const [x,y] of path)g.lineTo(x,y);g.stroke()}}
+  function line(e){let r=cv.getBoundingClientRect();book.lines.at(-1).push([Math.round((e.clientX-r.x)*560/r.width),Math.round((e.clientY-r.y)*420/r.height)]);draw()}
+  cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);down=true;book.lines.push([]);line(e)};
+  cv.onpointermove=e=>{if(down)line(e)};cv.onlostpointercapture=()=>{down=false;save()};draw();
+  btn('ひとつ戻す',()=>{book.lines.pop();draw();save()});let input=el('textarea');input.placeholder='わかったこと、ためしたいこと';input.value=book.memo||'';input.maxLength=2000;input.oninput=()=>{book.memo=input.value;save()};body.append(input)
+ }
+ function shot(){
+  if(mode!=='explore'){tip('たんけん中に撮影できます');return}
+  if(book.photos.length>=8){tip('アルバムの写真を１枚整理しよう');return}
+  let cv=mkCv(480,600);cv.getContext('2d').drawImage(exCv,0,0,480,600);
+  book.photos.push([name(),cv.toDataURL('image/webp',.84)]);if(!save())book.photos.pop();album()
+ }
+ function anchor(){pin.hidden=!book.photos[book.pin];if(!pin.hidden)pin.src=book.photos[book.pin][1]}
+ function album(){view('写真アルバム');btn('現在の風景を撮る　'+book.photos.length+' / 8',shot);
+  book.photos.forEach(([title,url],i)=>{let card=put(title,'pm-card'),img=el('img');img.src=url;img.className='pm-pic';img.onclick=()=>img.classList.toggle('zoom');card.append(img);
+   let r=row(card);btn(book.pin===i?'固定を外す':'画面に固定',()=>{book.pin=book.pin===i?-1:i;save();anchor();close()},r);
+   btn('削除',()=>{if(!confirm('この写真を削除しますか？'))return;book.photos.splice(i,1);book.pin=book.pin===i?-1:book.pin>i?book.pin-1:book.pin;anchor();save();album()},r)})
+ }
+ function backup(){
+  view('セーブの引っ越し');put('この枠の冒険・部屋・写真・手帳をまとめます。個人の写真が入るため、自分の端末だけで使ってね。');
+  btn('ファイルに保存',()=>{saveEx();save();let data={v:1,items:keys.map(k=>st.get(k)),secret:shiraUnlocked(),label:JSON.parse(localStorage.mv_slotnames||'{}')[SLOT]};
+   const a=el('a');a.download='PocketMystery-'+SLOT+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)});
+  const input=el('input');input.type='file';input.accept='.json';input.hidden=true;body.append(input);btn('空き枠へ読み込む',()=>input.click());
+  input.onchange=async()=>{let staged=[];try{
+   const f=input.files[0];if(!f||f.size>6000000)throw Error();
+   const safe=(k,v)=>{if(['__proto__','prototype','constructor'].includes(k)||/[<>]/.test(k)||typeof v==='string'&&(/<\/?[a-z!]|javascript:|^https?:/i.test(v)))throw Error();return v};
+   const d=JSON.parse(await f.text());if(d.v!==1||d.items?.length!==keys.length)throw Error();
+   const [e,r,s,p,b]=d.items.map(v=>v===null?null:JSON.parse(v,safe));
+   if(!e?.f||!e.stats||!Array.isArray(e.notes)||!AREAS[e.area]||!e.order?.every(c=>ALL7.includes(c))||r&&!Array.isArray(r.items)||b&&(!Array.isArray(b.lines)||!Array.isArray(b.photos)||b.photos.some(a=>!/^data:image\/(png|webp|jpeg);base64,/.test(a[1]))))throw Error();
+   const key=(i,k)=>i===1?k:k.replace('mv_','mv_s'+i+'_'),names=JSON.parse(localStorage.mv_slotnames||'{}');
+   let i=1;while(i<=20&&(i===SLOT||names[i]||localStorage['pm_shiratuki_s'+i]||keys.some(k=>localStorage.getItem(key(i,k))!==null)))i++;
+   if(i>20)return tip('空き枠がありません');if(!confirm('空き枠 '+i+' に復元しますか？'))return;
+   function store(k,v){localStorage.setItem(k,v);staged.push(k)}
+   keys.forEach((k,j)=>{if(d.items[j]!=null)store(key(i,k),d.items[j])});if(d.secret)store('pm_shiratuki_s'+i,'1');
+   if(typeof d.label==='string'){names[i]=d.label.slice(0,12);localStorage.mv_slotnames=JSON.stringify(names)}
+   localStorage.mv_activeslot=i;location.reload()
+  }catch(e){for(const k of staged)localStorage.removeItem(k);tip('読み込めません。ファイルと空き容量を確認してね')}};
+ }
+ function fieldMap(big=false){
+  let cv=mkCv(MW*12,MH*12),g=cv.getContext('2d');g.drawImage(mapCv||makeMap(),0,0,cv.width,cv.height);
+  for(const o of OBJ)if(objOn(o)){g.fillStyle='#402341';g.fillRect(o.x*12+1,o.y*12+1,10,10);g.fillStyle=o.id==='gate'?'#72fbff':'#ffda64';g.fillRect(o.x*12+3,o.y*12+3,6,6)}
+  let x=leader().x/4,y=leader().y/4;disc(g,'#fff',x,y,7);disc(g,'#e33754',x,y,5);return cv
+ }
+ function mapPage(){view('探検マップ');let cv=fieldMap();cv.className='pm-pad';body.append(cv);put('赤が現在地、黄色が調べられる場所、水色が出口。地面をタップして移動できます。');
+  cv.onclick=e=>{let r=cv.getBoundingClientRect();close();walk((e.clientX-r.x)*MW*TS/r.width,(e.clientY-r.y)*MH*TS/r.height)}}
+ function walk(x,y){
+  stop();if(dlg||fly||mode!=='explore')return false;
+  const L=leader(),sx=Math.floor(L.x/TS),sy=Math.floor(L.y/TS),gx=Math.floor(x/TS),gy=Math.floor(y/TS);
+  const queue=[[sx,sy,[]]],seen=new Set([sx+','+sy]);let best=Infinity;
+  for(const [i,j,path] of queue){let d=Math.abs(gx-i)+Math.abs(gy-j);
+   if(d<best){best=d;route=path;if(!d)break}
+   for(let [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){let a=i+u,b=j+v,key=a+','+b,X=a*TS+HT,Y=b*TS+FT;
+    if(seen.has(key)||!canStand(X,Y))continue;seen.add(key);queue.push([a,b,path.concat([[X,Y]])])}}
+  if(best>1){route=[];tip('そこへはまだ行けないよ');return false}
+  walking=route.length>0;return walking
+ }
+ const recipes=[['磁石の釣り竿','棒','糸','磁石'],['懐中電灯','電池','豆電球','導線'],['古地図','左の地図','右の地図']];
+ function toolsPage(){view('道具袋');let g=put(null,'pm-grid');
+  for(let t of ['虫眼鏡','カメラ','方位磁針','ランタン','手鏡','磁石','定規','古びた鍵',...book.made])
+   btn((book.tool===t?'◆ ':'')+t,()=>{if(t==='カメラ')return shot();if(t==='古地図')return mapPage();book.tool=book.tool===t?'':t;save();close();if(book.tool)tip(t+'を使用中。もう一度選ぶと外せます')},g);
+  put('工房　•　調べた場所で素材を集めよう','pm-caption');
+  recipes.forEach(([t,...parts])=>{if(book.made.includes(t))return;let n=btn(t+'　'+parts.map(x=>(book.parts.includes(x)?'✓':'□')+x).join(' '),()=>{book.made.push(t);save();toolsPage();sfx('ok')});n.disabled=!parts.every(x=>book.parts.includes(x))});
+  put('磁石は調査地点の方角を、定規は距離を示すよ。鍵は古い扉で使おう。','pm-card')
+ }
+ function loot(id){let k=AREA+':'+id;if(book.seen.includes(k))return;book.seen.push(k);
+  let p=['棒','糸','磁石','電池','豆電球','導線','左の地図','右の地図'][book.parts.length];if(p){book.parts.push(p);tip('素材を発見　＋'+p)}save()}
+ function hud(g,t){
+  let L=leader(),cx=L.x-xcam[0],cy=L.y-xcam[1],tool=book.tool,o=nearest();
+  g.save();g.textAlign='center';g.font='bold 16px sans-serif';
+  if(!dlg&&!fly&&o){g.fillStyle='#432d49';g.fillRect(cx-10,cy-82,20,22);g.fillStyle='#ffe16a';g.fillText('！',cx,cy-65)}
+  if(route.length){let [a,b]=route.at(-1);sym11(g,'star',a-xcam[0],b-xcam[1],10,'#ffd54f','#482548')}
+  if(tool==='虫眼鏡'||tool==='手鏡'){let z=tool==='虫眼鏡'?2:1,w=104,h=76;let X=12;if(z===1){g.translate(12+2*w,0);g.scale(-1,1);X=0;w*=2;h*=2}
+   let a=o?o.x*TS+24-xcam[0]:cx,b=o?o.y*TS+12-xcam[1]:cy-42;g.drawImage(exCv,4*(a-w/z/2),4*(b-h/z/2),4*w/z,4*h/z,X,60,w,h);g.strokeStyle='#fff0ac';g.strokeRect(X,60,w,h)}
+  if(['ランタン','懐中電灯'].includes(tool)){let fill=g.createRadialGradient(cx,cy-30,5,cx,cy-30,tool==='ランタン'?88:156);fill.addColorStop(0,'#fff6b947');fill.addColorStop(1,'#ffde8400');g.fillStyle=fill;g.fillRect(0,0,VW,VH)}
+  if(['方位磁針','磁石','磁石の釣り竿','定規','古びた鍵'].includes(tool)){
+   let r=OBJ.filter(objOn).map(o=>[o.x*TS+24-L.x,o.y*TS+24-L.y]).sort((a,b)=>Math.hypot(...a)-Math.hypot(...b))[0]||[0,0];
+   let txt=tool==='方位磁針'?'↑北　→東　↓南　←西':tool==='定規'?'最寄りまで '+(Math.hypot(...r)/TS).toFixed(1)+' マス':tool==='古びた鍵'?'古びた鍵　装備中':'最寄りの印　'+'→↘↓↙←↖↑↗'[(Math.round(Math.atan2(r[1],r[0])*4/Math.PI)+8)%8];
+   g.fillStyle='#261e49e8';g.fillRect(86,57,212,28);g.fillStyle='#ffe7a9';g.fillText(txt,192,77)}
+  g.restore()
+ }
+ function register(){for(let f of setup)f()}
+ function start(){
+  book=Object.assign({history:[],fav:[],lines:[],clues:{},photos:[],links:[],made:[],seen:[],parts:[],pin:-1},JSON.parse(st.get('mv_detective')||'{}'));
+  document.head.append(el('style',CSS));
+  modal=el('dialog');modal.id='handbook';bar=put(null,'pm-head',modal);body=put(null,'pm-body',modal);
+  let n=el('div');n.id='pmtip';n.hidden=true;modal.append(n);document.body.append(modal);modal.onclose=()=>document.body.append(n);modal.addEventListener('beforetoggle',e=>{if(e.newState==='open')modal.append(n)});
+  pin=el('img');pin.id='pm-pin';pin.onclick=()=>pin.classList.toggle('zoom');exCv.parentNode.append(pin);anchor();
+  let menu=el('div',null,'mini pm-menu');$('mtabs').after(menu);
+  btn('✦ 探偵手帳',home,menu);btn('道具',toolsPage,menu);btn('地図',mapPage,menu);btn('特技',()=>{if(mode!=='explore')setMode('explore');if(api.skills)api.skills();else{$('pty').hidden=false;renderParty();$('pty').scrollIntoView()}},menu);
+  pages.push(['証拠と発見',()=>library()],['お気に入り',()=>library(true)],['手書きメモ',sketch],['写真アルバム',album],['推理ボード',board],['会話履歴',()=>{view('会話履歴');for(let t of book.history.slice().reverse())put(t,'pm-card')}],['セーブの引っ越し',backup],['道具と合成',toolsPage],['ふりがな',reading]);
+  let oldDraw=exDraw,oldUpdate=exUpdate,oldAct=interact,oldDlg=renderDlg,oldSet=setArea,oldMode=setMode;
+  setArea=n=>{stop();oldSet(n)};setMode=m=>{stop();oldMode(m)};
+  renderDlg=()=>{oldDlg();if(dlg){stop();log(dlg.pages[dlg.i]);ruby($('dlg').querySelector('.dtx'))}};
+  interact=()=>{stop();if(!dlg&&!fly){let o=nearest();if(o)loot(o.id);for(const f of actions)if(f(o))return}oldAct()};
+  $('exLook').onclick=$('dA').onclick=()=>interact();
+  exCv.addEventListener('pointerdown',e=>{stop();tx=e.clientX;ty=e.clientY});
+  exCv.addEventListener('pointerup',e=>{if(Math.hypot(tx-e.clientX,ty-e.clientY)>7)return;let r=exCv.getBoundingClientRect();walk(xcam[0]+(e.clientX-r.x)*VW/r.width,xcam[1]+(e.clientY-r.y)*VH/r.height)});
+  addEventListener('keydown',e=>{if(e.key.startsWith('Arrow')&&walking)stop()},true);
+  let stuck=0;
+  exUpdate=dt=>{if(modal.open)return;let l=leader(),x=l.x,y=l.y;
+   if(walking){if(fly||dlg||stick.a)stop();else{
+    while(route.length&&Math.hypot(route[0][0]-x,route[0][1]-y)<4)route.shift();
+    if(!route.length)stop();else{let [a,b]=route[0];dir={x:a-x,y:b-y}}}}
+   oldUpdate(dt);if(walking&&l.x===x&&l.y===y){stuck+=dt;if(stuck>230)stop()}else stuck=0};
+  exDraw=t=>{oldDraw(t);let g=exCv.getContext('2d');g.save();for(let f of layers)f(g,t);hud(g,t);g.restore()};
+  for(let f of boots)f();for(let f of jobs)f();
+  let label=document.querySelector('#titleScr .tnote');if(label)label.textContent='全 '+Object.keys(AREAS).length+' ステージ　／　おとが でます';
+  $('pg3').querySelector('p').prepend('地面をタップで自動移動。地図からも移動できます。')
+ }
+ function reading(){book.ruby=!book.ruby;save();if(dlg)renderDlg();tip('会話のふりがな　'+(book.ruby?'オン':'オフ'))}
+ const readings={宝石:'ほうせき',石碑:'せきひ',手紙:'てがみ',調査:'ちょうさ',推理:'すいり',観察:'かんさつ',発見:'はっけん',証言:'しょうげん',証拠:'しょうこ',事件:'じけん',実験:'じっけん',星:'ほし',光:'ひかり',扉:'とびら',時計:'とけい',氷:'こおり',森:'もり',橋:'はし',謎:'なぞ',鍵:'かぎ',道:'みち',地図:'ちず',時間:'じかん',数字:'すうじ',東:'ひがし',西:'にし',南:'みなみ',北:'きた',門:'もん',天秤:'てんびん',部屋:'へや',図書館:'としょかん',順番:'じゅんばん',文字:'もじ',暗号:'あんごう',石板:'せきばん'};
+ function ruby(n){if(!book.ruby||!n)return;let s=n.textContent;n.replaceChildren();for(let t of s.split(new RegExp('('+Object.keys(readings).join('|')+')','g'))){if(!readings[t])n.append(t);else{let r=el('ruby',t);r.append(el('rt',readings[t]));n.append(r)}}}
+ const CSS=`
+ .pm-menu{margin:0 auto 8px;max-width:388px}.pm-menu button{font-weight:700;white-space:nowrap;padding:9px 2px}.pm-menu button:first-child{flex:1.5;background:#332754;color:#ffde93;border-color:#856296}
+ #handbook{padding:0;box-sizing:border-box;width:min(94vw,438px);max-height:84dvh;background:#fff5da;color:#362548;border:3px solid #594065;border-radius:16px;box-shadow:0 5px #332349,0 15px 50px #21163266;overscroll-behavior:contain}
+ #handbook::backdrop{background:#17142db0}
+ .pm-head,.pm-row{display:flex;align-items:center;gap:7px}.pm-head{z-index:3;position:sticky;top:0;background:#352852;color:#ffe7a6;padding:9px 10px;justify-content:space-between;font-size:16px}.pm-row{flex-wrap:wrap;margin:6px 0}.pm-row>*{flex:1}
+ .pm-body{padding:12px 15px 17px;background:repeating-linear-gradient(#fffae8 0 26px,#f6edd6 26px 27px);line-height:1.75;font-size:14px;overflow-wrap:anywhere}
+ #handbook button{cursor:pointer;box-sizing:border-box;min-height:43px;width:100%;font:inherit;font-size:14px;font-weight:bold;background:#fffdf6;color:#453555;border:2px solid #d6bf9b;box-shadow:0 2px #dcc59c;border-radius:10px;padding:6px;margin:4px 0}
+ #handbook .pm-head button{width:auto;background:#524072;border:1px solid #816797;color:#fff;padding:5px 10px;min-height:36px;box-shadow:none;margin:0;white-space:nowrap}
+ #handbook button:disabled{opacity:.6}#handbook button:active,#handbook button.sel{background:#ffda77;border-color:#a66550}
+ #handbook button.mark{background:#ffedbc;text-align:left;border:0;box-shadow:none}.pm-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 9px}
+ .pm-caption{color:#895341;font-weight:bold;letter-spacing:1px;font-size:13px;margin:4px 0 8px}
+ .pm-card{background:#f6e8cc;border-radius:10px;padding:10px 13px;margin:9px 0;white-space:pre-line}
+ #handbook textarea,#handbook input:not([hidden]),#handbook select{font:inherit;font-size:16px;box-sizing:border-box;padding:9px;border-radius:10px;width:100%;margin:6px 0;border:1px solid #9e7b6e;background:white;color:#342850}
+ .pm-pad{width:100%;touch-action:none;border-radius:8px}.pm-pic{display:block;width:100px;margin:8px auto;image-rendering:pixelated}.pm-pic.zoom{width:100%}
+ #pm-pin{position:absolute;top:7px;left:6%;width:21%;border:2px solid #ffd580;box-shadow:0 2px 8px #25154377;image-rendering:pixelated}#pm-pin.zoom{width:64%}
+ #pmtip{position:fixed;bottom:11dvh;left:50%;transform:translateX(-50%);width:max-content;max-width:80vw;border:2px solid #ecc47a;background:#34254b;color:white;z-index:9999;padding:10px 16px;border-radius:12px;pointer-events:none;font-size:14px}
+ #modeRow,#stgTabs{flex-wrap:wrap}#stgTabs button{min-width:38%;padding:7px 2px}#titleScr{overflow-y:auto}
+ @media(max-height:780px){.w{padding-top:4px}.w h1{display:none}#ex{max-width:calc(54dvh * .8)}.pm-menu{margin-bottom:4px}}
+ `;
+ const api={register,start,exit:()=>gates.some(f=>f()),get data(){return book},walk,home,save,close,setup,boots,pages};
+ // EXTENSIONS
+ return api
+})();
