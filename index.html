@@ -220,7 +220,7 @@ function compose(c,e,a,f){const d=D.chars[c],AA=d.anims[a],fr=AA[f%AA.length],ox
 
 function draw(cv,G,sc){const H=G.length,W=G[0].length;cv.width=W*sc;cv.height=H*sc;const x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);
  for(let y=0;y<H;y++)for(let i=0;i<W;i++){if(G[y][i]){x.fillStyle=G[y][i];x.fillRect(i*sc,y*sc,sc,sc)}}}
-function loop(){clearTimeout(timer);const fr=D.chars[ch].anims[an];fi=fi%fr.length;const G=compose(ch,S.cur[ch]||{},an,fi);const wide=G[0].length>40;draw(big,G,wide?3:9);draw(small,G,wide?1:3);const d=fr[fi].d;fi++;timer=setTimeout(loop,d)}
+function loop(){clearTimeout(timer);const fr=D.chars[ch].anims[an];fi=fi%fr.length;const G=compose(ch,S.cur[ch]||{},an,fi);const wide=G[0].length>40;draw(big,epxGrid(G),wide?2:5);draw(small,G,wide?1:3);const d=fr[fi].d;fi++;timer=setTimeout(loop,d)}
 function thumb(c,id){const cells=D.chars[c].items[id];const xs=cells.map(a=>a[0]),ys=cells.map(a=>a[1]);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
  const w=x1-x0+3,h=y1-y0+3;const G=Array.from({length:h},()=>Array(w).fill(null));cells.forEach(([x,y,k])=>G[y-y0+1][x-x0+1]=D.pal[k]);
  const cv=document.createElement('canvas');const sc=Math.max(1,Math.floor(Math.min(120/w,44/h)));cv.width=w*sc;cv.height=h*sc;const x=cv.getContext('2d');
@@ -327,7 +327,15 @@ function defaultRoom(){return{n:12,v:2,mem:['witch','kohaku','astra'],items:[{id
 let room=loadRoom(),sel=null,raf=null,lastT=0,drag=null,toastT=0,toastMsg='';
 for(const it of room.items)if(it.t==='photo'&&photos[it.pid]&&!photos[it.pid].o)photos[it.pid].o=it.o;
 function saveRoom(){st.set('mv_room2',JSON.stringify(room))}
-function sprFromGrid(G,flip){const H=G.length,Wd=G[0].length;const cv=document.createElement('canvas');cv.width=Wd+2;cv.height=H+2;const x=cv.getContext('2d');
+function epxGrid(G){const H=G.length,Wd=G[0].length,O=Array.from({length:H*2},()=>Array(Wd*2).fill(null));
+ const at=(i,j)=>(i<0||j<0||i>=Wd||j>=H)?null:G[j][i];
+ for(let j=0;j<H;j++)for(let i=0;i<Wd;i++){const c=at(i,j),A=at(i,j-1),B=at(i+1,j),C=at(i-1,j),Dd=at(i,j+1);
+  O[j*2][i*2]=(C&&C===A&&C!==Dd&&A!==B)?A:c;
+  O[j*2][i*2+1]=(A&&A===B&&A!==C&&B!==Dd)?B:c;
+  O[j*2+1][i*2]=(Dd&&Dd===C&&Dd!==B&&C!==A)?C:c;
+  O[j*2+1][i*2+1]=(B&&B===Dd&&B!==A&&Dd!==C)?Dd:c}
+ return O}
+function sprFromGrid(G,flip,hi){if(hi)G=epxGrid(G);const H=G.length,Wd=G[0].length;const cv=document.createElement('canvas');cv.width=Wd+2;cv.height=H+2;const x=cv.getContext('2d');
  const at=(i,j)=>(i<0||j<0||i>=Wd||j>=H)?null:G[j][flip?Wd-1-i:i];
  for(let j=0;j<H;j++)for(let i=0;i<Wd;i++){const c=at(i,j);if(c){x.fillStyle=c;x.fillRect(i+1,j+1,1,1)}}
  return cv}
@@ -336,7 +344,7 @@ function vDims(t,r){const m=FUR[t];if(r===1&&m.r1)return{w:m.w1,h:m.h1,G:m.r1};i
 function furnSpr(t,r){const k=t+'_'+r;if(fcache[k])return fcache[k];const v=vDims(t,r||0);const G=v.G.map(row=>[...row].map(ch=>ch==='.'?null:D.pal[ch.charCodeAt(0)-48]));return fcache[k]={cv:sprFromGrid(G,!!v.fl),w:v.w,h:v.h}}
 const ccache={};
 function charSpr(c,an,idx){const e=S.cur[c]||{};const k=c+JSON.stringify(e)+an+idx;if(ccache[k])return ccache[k];if(Object.keys(ccache).length>400)for(const q in ccache)delete ccache[q];
- const G=compose(c,e,an,idx);const AA_=D.chars[c].anims[an],fr=AA_[idx%AA_.length].r;let lr=0;fr.forEach((r,y)=>{if(/[^.]/.test(r))lr=y});const dd=D.chars[c];return ccache[k]={cv:sprFromGrid(G,false),base:lr+(dd.oy!==undefined?dd.oy:OY)+2,cx:(dd.ox!==undefined?dd.ox:OX)+(dd.cxf!==undefined?Math.round(dd.cxf):12)+1}}
+ const G=compose(c,e,an,idx);const AA_=D.chars[c].anims[an],fr=AA_[idx%AA_.length].r;let lr=0;fr.forEach((r,y)=>{if(/[^.]/.test(r))lr=y});const dd=D.chars[c];return ccache[k]={cv:sprFromGrid(G,false,true),base:(lr+(dd.oy!==undefined?dd.oy:OY)+2)*2,cx:((dd.ox!==undefined?dd.ox:OX)+(dd.cxf!==undefined?Math.round(dd.cxf):12)+1)*2}}
 function footBase(c){return charSpr(c,'idle',0).base}
 function fp(it){const m=FUR[it.t];if(it.z==='w'){const v=itemDims(it);return{w:Math.ceil(v.w/GU),h:Math.ceil(v.h/GU)}}const cur=vDims(it.t,it.r||0),alt=vDims(it.t,(it.r===1||it.r===3)?0:1);return{w:Math.ceil(cur.w/GU),h:Math.ceil(alt.w/GU)}}
 function overlaps(a,b){return a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h}
@@ -1547,8 +1555,8 @@ document.getElementById('tbtn').onclick=()=>{if(fly)return;say(['タイトル画
  addEventListener('keydown',e=>{if(mode!=='explore')return;if(K[e.key]){dir[K[e.key][0]]=K[e.key][1];e.preventDefault()}else if(e.key==='Enter'||e.key===' '){interact();e.preventDefault()}});
  addEventListener('keyup',e=>{if(K[e.key]&&dir[K[e.key][0]]===K[e.key][1])dir[K[e.key][0]]=0})}
 
-const roomCv=document.getElementById('room');roomCv.width=RW*2;roomCv.height=RH*2;initRoom();
-const exCv=document.getElementById('ex');exCv.width=VW*2;exCv.height=VH*2;initExplore();
+const roomCv=document.getElementById('room');roomCv.width=RW*4;roomCv.height=RH*4;initRoom();
+const exCv=document.getElementById('ex');exCv.width=VW*4;exCv.height=VH*4;initExplore();
 document.querySelectorAll('#mtabs button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 setMode('room');
 {const ts=document.getElementById('titleScr'),sb=document.getElementById('startBtn');
