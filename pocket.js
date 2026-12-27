@@ -368,6 +368,49 @@ window.Pocket=(()=>{
  })
 
 
+// 4. Witness files and deductions
+ add('cases',111,`
+消えたショートケーキ|菓子屋のミナ「席には猫のミケ、犬のポチ、弟のソラ。床に白いクリームが…」|給仕のレン「皿から続く足跡は小さな肉球。先に三角の印があるのはミケだけで、白い跡にも同じ印があった」|ケーキを運んだのは？|ミケ|ソラ/ポチ|ミケは箱を押して、子猫のいる棚の下へ。ケーキは箱ごと無事だった。
+真夜中のピアノ|先生のスイ「鍵盤のふたは閉じたまま。毎晩０時ちょうどに同じ８音だけが鳴る」|時計屋のトワ「ピアノの下に置いた柱時計の中に、０時に回る８つの突起の円筒と金属のくし歯があるよ」|音を出したのは？|時計のオルゴール|鍵盤を弾く猫/隣の合唱団|円筒の突起がくし歯を弾く音だった。時計を止めると音も消えた。
+盗まれた王冠|衛兵のナツ「王冠が動いたのは３時。アイは３時に広場に、ソウは２時半に港にいた」|庭師のユキ「塔まで広場から40分、港から10分。残る候補のリクは３時に私と庭にいた。候補は３人だけ」|３時に塔へ行けたのは？|ソウ|アイ/リク|ソウは修理の依頼を受けて運んでいた。記録を忘れて大騒ぎに。
+届かなかった手紙|局員のキリ「宛先は西の町。青い袋は東行き、赤い袋は西行き。便は直行だよ」|配達人のトキ「西宛ての封筒の写真に、青袋専用の魚の消印が残ってる」|手紙を探すべき場所は？|東の郵便局|西の駅/南の港|魚の消印から誤配が分かった。西に転送して無事に届いた。
+透明人間の正体|舞台係のユウ「正面から見ると箱の中の人だけが消え、左右の壁と同じ縞が見えた」|大工のシン「横からは人が見える。箱の中に45度の角度で立てた銀色の板があった」|人を隠した仕掛けは？|鏡の反射|透明なガラス/落とし穴|斜めの鏡が側壁を映し、その後ろに立った人を隠していた。
+雪の日の足跡|門番のリリ「雪は６時に降り始め８時に止んだ。庭の足跡は全部くっきりして、上に雪がない」|宿のアキ「庭を歩いたのは５時にハル、７時にユイ、９時にカイ。雪は止むまで絶えず降った」|残っている足跡の主は？|カイ|ハル/ユイ|雪が止んでから歩いたのはカイだけ。郵便を届けに来たのだ。
+存在しない部屋|建築家のネネ「屋敷の内側は横12mで、左から書庫4m、空白、居間5m。壁の厚みは除いたよ」|司書のフウ「空白に通ずる扉が本棚に隠れている。錠には空白の幅を入れるの」|隠し部屋の幅は？|3m|2m/4m/5m|12から4と5を引くと3。奥に昔の地図があった。
+100年前の約束|写真家のヒロ「古い写真の時計台の右に宝箱。写真は北を向いて撮ったと書いてある」|歴史家のナギ「今の写真は南向き。時計台と宝箱の位置は100年間変わっていないよ」|今の写真では時計台のどちら？|左|右/真後ろ|昔の右は東。南を向く今の写真では東は左になる。
+港の消えた灯り|船長のシオ「赤い灯台は３秒ごと、青は５秒ごとに光る。両方が同時に光ってから12秒後、海面は暗かった」|技師のハル「故障はひとつ。どちらも一瞬だけ光るよ。もう片方は正しい間隔で動く」|故障した灯台は？|赤い灯台|青い灯台/どちらでもない|12は3の倍数。赤い灯台の電球を取り替えた。
+最後の招待状|絵師のソラ「差出人は星の観測係。手紙には『ほたる・しずく・のみもの』と書いてあった」|助手のユイ「単語の頭をつないだ名前だよ。候補はホシノ、タズミ、ルクノ」|観測係の名前は？|ホシノ|タズミ/ルクノ|ほ・し・の。観測係が残した招待状の裏には12枚の星の地図があった。`);
+ const proof=['三角の肉球の跡','突起のついた円筒','港から塔まで10分','青い袋の消印','斜めの銀色の板','雪が積もっていない跡','部屋２つの合計９m','写真を撮った方角','12は３で割り切れる','３語の頭文字'];
+ for(let i=111;i<=120;i++)quests[i].type='case';
+ widgets.case=(q,check)=>{
+  let i=proofIndex(q);put('１　推理を選ぶ','pm-caption');
+  let choice,buttons=[],sel=put(null,'pm-grid');
+  for(let t of mix([q.answer,...q.choices]))buttons.push(btn(t,e=>{choice=t;for(let b of buttons)b.classList.toggle('sel',b===e.currentTarget)},sel));
+  put('２　決め手になった証拠を示す','pm-caption');
+  for(let a of mix([proof[i],proof[(i+1)%10],proof[(i+6)%10]]))btn(a,()=>{if(!choice)return tip('先に推理を選ぼう');check(a===proof[i]?choice:'')})
+ };
+ function proofIndex(q){return +Object.keys(quests).find(k=>quests[k]===q)-111}
+ function witnesses(){
+  view('人物図鑑と相関図');let count=0;for(let i=111;i<=120;i++){
+   let q=quests[i],a=book.clues[q.title+'・A'],b=book.clues[q.title+'・B'];if(!a&&!b)continue;
+   count++;put(q.title,'pm-caption');let r=row(),pair=[a,b].map((s,j)=>{let n=put(null,'pm-card',r);if(s)n.append(charIcon(ALL7[(i+j)%10]));put(s?s.split('「')[0]:'未発見','line',n);return s});
+   r.firstChild.after(el('b','─'));for(let s of pair)if(s)put(s);if(clearedStage(i))put('決め手　'+proof[i-111],'pm-card')
+  }if(!count)put('事件簿で住人に話しかけて、２人の証言を見比べよう。')
+ }
+ boots.push(()=>{
+  pages.unshift(['人物と相関図',witnesses]);let m=el('button','事件簿');m.dataset.m='cases';m.onclick=()=>pickMode('cases');$('modeRow')?.append(m);modeBtns();
+  let prev=drawObj;
+  drawObj=(g,o,t)=>{
+   if(modeOfArea(AREA)!=='cases'||!['pmA','pmB'].includes(o.id))return prev(g,o,t);
+   let j=o.id==='pmA'?0:1,c=ALL7[(AREA+j)%10],a=D.chars[c].kind==='k'?'idle_down':'idle',s=charSpr(c,a,Math.floor(t/360)%D.chars[c].anims[a].length);
+   let x=o.x*48+24,y=o.y*48+38;
+   disc(g,'#7a6946',x,y,6);g.drawImage(s.cv,x-s.cx/4,y-s.base/4,s.cv.width/4,s.cv.height/4);
+   R_(g,EX.f[flag(j?'b':'a')]?'#376557':'#352446',x-15,y-76,30,23);g.fillStyle='#ffdc8c';g.textAlign='center';g.font='bold 15px sans-serif';g.fillText(j?'Ｂ':'Ａ',x,y-59)
+  };
+  api.proof=proof;
+ });
+
+
  // EXTENSIONS
  return api
 })();
