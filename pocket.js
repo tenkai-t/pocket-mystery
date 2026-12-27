@@ -188,7 +188,16 @@ window.Pocket=(()=>{
    if([9,10].includes(x)||o.some(p=>p.x===x&&p.y===y))return '=';
    if([o[0].y,o[1].y,o[2].y,15].includes(y))return x>2&&x<17?'=':'.';
    if(y===8)return n%2?'~':'#';
-   let z=hsh(x+n,y,n+4);return z<.09&&x!==8&&x!==11?'#':z<.23?',':'.'
+   let z=hsh(x+n,y,n+4);
+   if(x===channel(n)&&y>=4&&y<=14)return '=';
+   if(x>1&&x<18&&Math.abs(9.5-x)>1.5){
+    if(n%5===0&&(y===10||y===4)&&Math.abs(x-10)>2)return '~';
+    if(n%5===1&&Math.abs(x-10)>5&&y>4&&y<11)return 'v';
+    if(n%5===2&&x%4===0&&y%3!==1)return '#';
+    if(n%5===3&&Math.abs(x-10)>4&&y%4===2)return '~';
+    if(n%5===4&&(x===4||x===15)&&y%4>0)return '#';
+   }
+   return z<.09&&x!==8&&x!==11?'#':z<.30?',':'.'
   }));return grid
  }
  setup.push(()=>{
@@ -197,8 +206,8 @@ window.Pocket=(()=>{
    MODES[q.mode].areas.push(n);
    let a=n%2?5:14,b=19-a;
    AREAS[n]={name:q.title,start:[10,15],build:()=>terrain(n),objs:[
-    {id:'pmA',x:a+n%3-1,y:12+n%3},{id:'pmB',x:b-n%3+1,y:5+n%3},
-    {id:'pmLock',x:n%2?8:11,y:2},{id:'gate',x:9,y:0,w:2}]}
+    {id:'pmA',x:a+(n*7%5)-2,y:11+Math.floor(n/7)%4},{id:'pmB',x:b-(n*3%5)+2,y:4+Math.floor(n/3)%4},
+    {id:'pmLock',x:n%2?8-n%4:11+n%4,y:2},{id:'gate',x:9,y:0,w:2}]}
   }
   for(const [k,m] of Object.entries(MODES)){let high=EX.maxm[k]||1;
    m.areas.forEach((id,i)=>{if(clearedStage(id))high=Math.max(high,i+2)});EX.maxm[k]=Math.min(m.areas.length,high)}
@@ -277,8 +286,8 @@ window.Pocket=(()=>{
    else{for(let [a,b,w,h,c] of [[-22,-9,44,30,'#442644'],[-19,-7,38,25,'#b35834'],[-17,-4,34,6,'#ed9850'],[-22,2,44,4,'#ffcf68'],[-16,-9,4,29,'#ffd574'],[12,-9,4,29,'#ffd574'],[-5,0,10,10,'#ffdc75'],[-2,2,4,6,'#663039']])R_(g,c,x+a,y+b,w,h)}
    y+=Math.round(2*Math.sin(t/360))-40;R_(g,'#31234a',x-13,y-13,26,26);R_(g,ok?'#a4e8b9':'#ffde7c',x-11,y-11,22,22);g.fillStyle='#39294f';g.textAlign='center';g.font='bold 16px sans-serif';g.fillText(ok?'✓':m?'★':k,x,y+6)
   };
-  let stage=$('stgBtnT');stage.addEventListener('click',()=>{},true);
-  const oldJump=doStageJump;doStageJump=n=>{oldJump(n);if(mode!=='explore')setMode('explore')};
+  
+  const oldJump=doStageJump;doStageJump=n=>{if(fly)return;dlg=null;renderDlg();oldJump(n);if(mode!=='explore')setMode('explore')};
   api.quests=quests;api.challenge=challenge;api.finish=finish;
  });
  add('kids',21,`
@@ -298,7 +307,7 @@ window.Pocket=(()=>{
 消えた郵便屋さん|たびに出ます。／きっと戻る。|のこした手紙。／うらを見て。|４行の頭をつなぐと、どこへ行く？|滝の裏|駅の裏/木の上/塔の中|「た・き・の・う・ら」だ。
 逆さまの世界|鏡の地図には ↑ → ↓ → 。|地図を180度回転。矢印を読む順番は同じ。|進む向きを入力しよう。|↓←↑←|↑/↓/←/→|上下も左右も逆になる。|seq
 嘘つきの村|アオ「ミドリが持ってる」 アカ「ぼくじゃない」|ミドリ「アオはうそつき」 本当は１人。宝石の持ち主も１人。|持っているのは？|アカ|アオ/ミドリ|アオとミドリは逆の証言。アカは必ずうそになる。
-無限回廊|最初の部屋の紋章は ◆◇○◇◆。|同じ並びの部屋に戻るとやり直し。|違う部屋を選ぼう。|◆◇○◆◇|◆◇○◇◆/◆◇○◇◆|右端の２つが入れ替わっていた。
+無限回廊|最初の部屋の紋章は ◆◇○◇◆。|同じ並びの部屋に戻るとやり直し。|違う部屋を選ぼう。|◆◇○◆◇|◆◇○◇◆|右端の２つが入れ替わっていた。
 忘れられた図書館|背表紙の数字は 旅=4、星=2、夜=1、の=3。|小さい順で１つの題名になる。|本棚に並べよう。|夜星の旅|の/夜/星/旅|本の題名は「夜星の旅」だった。|seq
 月の満ち欠けの神殿|見えない月から始め、次第に明るくなる。|満月のあとにも半月がある。上弦は満月の前。|月を１周期分並べよう。|新月上弦満月下弦|下弦/上弦/新月/満月|新月から上弦を経て満月、次いで下弦。|seq
 透明な文字の研究室|紙の上には 日木月火星水 とある。|光を当てると２、４、６番目の文字だけが残った。|残る文字を順に押そう。|木火水|日/月/木/火/水/星|偶数の位置の文字が残った。|seq
@@ -313,7 +322,7 @@ window.Pocket=(()=>{
 国旗の港|赤い円、赤いカエデ、緑の地に黄色いひし形。|旗は順に日本、カナダ、ブラジル。|世界地図上の地域を順に選ぼう。|アジア北米南米|南米/北米/アジア/欧州|日本は東アジア、カナダは北米、ブラジルは南米。|seq
 絵画修復室|北斎の「神奈川沖浪裏」を修復中。|波の奥に山、手前に小舟が描かれている。|後から描き足されたものは？|蒸気機関車|富士山/小舟/白い波頭|巨大な波、富士山、舟が見える浮世絵。
 古代文字の石室|遺跡の数字は加算式。縦棒は1、弓形は10。|渦巻は100。渦が２、弓が４、棒が３。|石室の番号は？|243|-|200＋40＋3。|number
-確率の扉|当たり１つ、はずれ２つ。扉を１つ選んだ。|正解を知る案内人は必ず別のはずれを１つ開け、必ず変更を勧める。|必ず変更する作戦の当たる確率は？|2/3|1/3|最初にはずれを選んだときに変更で勝てる。`.replace('2/3|1/3','３分の２|３分の１/２分の１'));
+確率の扉|当たり１つ、はずれ２つ。扉を１つ選んだ。|正解を知る案内人は必ず別のはずれを１つ開け、必ず変更を勧める。|必ず変更する作戦の当たる確率は？|３分の２|３分の１/２分の１|最初にはずれを選んだときに変更で勝てる。`);
 
 
 // 3. Field skills and two-character shortcuts
@@ -560,7 +569,7 @@ window.Pocket=(()=>{
   let draw=roomDraw;roomDraw=()=>floor?annexDraw():draw();
   for(let type of ['pointerdown','pointerup','pointermove','pointercancel'])roomCv.addEventListener(type,e=>{
    if(!floor)return;e.stopImmediatePropagation();let r=roomCv.getBoundingClientRect(),x=(e.clientX-r.left)*384/r.width,y=(e.clientY-r.top)*336/r.height;
-   if(type==='pointerdown'){if(floor===2)return garden();let a=Object.entries(book.decor).reverse().find(([i,[u,v]])=>Math.abs(x-u)<32&&y<=v+6&&y>=v-78);if(!a)return;activePiece=+a[0];touchAt=performance.now();dragPiece=[x-a[1][0],y-a[1][1],x,y];roomCv.setPointerCapture(e.pointerId)}
+   if(type==='pointerdown'){if(floor===2)return garden();let a=Object.entries(book.decor).reverse().find(([i,[u,v]])=>Math.abs(x-u)<32&&y<=v+6&&y>=v-78);if(!a)return;activePiece=+a[0];touchAt=performance.now();dragPiece=[x-a[1][0],y-a[1][1],x,y];if(roomCv.hasPointerCapture(e.pointerId)||e.isTrusted)roomCv.setPointerCapture(e.pointerId)}
    if(!dragPiece)return;
    if(type==='pointermove')book.decor[activePiece]=[Math.max(32,Math.min(352,x-dragPiece[0])),Math.max(78,Math.min(324,y-dragPiece[1]))];
    if(type==='pointerup'||type==='pointercancel'){let tap=Math.hypot(x-dragPiece[2],y-dragPiece[3])<8;dragPiece=null;save();
@@ -718,6 +727,175 @@ window.Pocket=(()=>{
   book.stamps??={};pages.unshift(['本日の依頼',daily]);api.daily=daily;api.maze=dailyMaze;api.today=dayNumber;
   let shortcut=btn('本日の依頼',daily,$('pg3').querySelector('#stgbtn').parentNode);
   document.head.append(el('style','#pg3 .mini button{padding:8px 3px}#pg3 .mini{gap:3px}#handbook summary{padding:8px 0;font-weight:bold}'));
+ });
+
+
+// 9. Later chapters
+ add('kids',33,`
+おりがみ工房|正方形の紙を半分に折り、同じ向きにもう一度半分に折った。|折り目と端から離れた場所に１つ穴をあけた。|開くと穴はいくつ？|4|2/3/8|４枚の紙が重なっていたね。
+竹林の暗号|竹の長さは順に 2、3、5、8、13。|１つ前と２つ前を足して次を作る。|次の竹は何cm？|21|-|8＋13＝21。|number
+七色の橋|橋の手すりは赤→橙→黄の順で始まる。|その後は緑、青、藍、紫。紫側から渡ろう。|渡る順に色を押そう。|紫藍青緑黄橙赤|赤/橙/黄/緑/青/藍/紫|逆向きに読むと、紫から赤になる。|seq
+歯車の町|大きな歯車の歯は24枚、小さな歯車は８枚。|歯は１枚ずつかみ合って動く。|大が２回転すると小は何回転？|6|-|48枚分を８で割る。|number
+影の日時計|朝は太陽が東に見える。|木の影は太陽と反対の向きに伸びる。|朝、木の西にあるものは？|木の影|太陽/日の出の方角|光が当たらない西側に影ができる。
+風見鶏の納屋|北向きの矢印を右に90度回す。|次に180度、最後に左に90度。|どちらを向いた？|南|東/北/西|北から東、西、南の順に向いた。
+迷子のロボット|最初は東向き。北へ２マス、次に東へ１マス進みたい。|「左」「右」はその場で90度回り、「進」で１マス進む。|最短の５命令を入力しよう。|左進進右進|進/右/左|左で北を向き２歩。右で東を向き１歩。|seq
+動物の足あと|ニワトリとウサギが合わせて７匹いる。|足は全部で20本。ニワトリは２本、ウサギは４本。|ウサギは何匹？|3|-|全部ニワトリなら14本。差の６本を２で割る。|number
+ひらがなの舟|あ→い、か→き、さ→し と同じ行で１つ進む。|た→ち、な→に、は→ひ。|「かたな」はどの文字に変わる？|きちに|いちに/きにち/くつぬ|１文字ごとに、あの段をいの段にした。
+おかしの運河|クッキーは24枚。１袋を６枚ずつにする。|船は１回に２袋まで運べる。|全部運ぶ最少回数は？|2|-|４袋分だから２往復で運べる。|number
+花壇のわすれもの|花壇は横に５列、縦に３列。|中央の１マスだけに花がない。|花があるマスは？|14|-|５×３から１を引く。|number
+りすの冬支度|どんぐりを半分食べてから２個拾った。|今は９個。|最初は何個？|14|-|２を引いてから２倍すると元に戻る。|number
+音の階段|低い音からド・レ・ミ・ソ。|一番低い音から１段ずつ上って、一番高い音で折り返す。|最高音を１回だけ鳴らして、元に戻ろう。|ドレミソミレド|ド/レ/ミ/ソ|ソを折り返しに前後が鏡のようになる。|sound
+文字の鍛冶屋|２つの漢字を上下に組み合わせる。|鍛冶屋は「日」の部品だけを２枚使った。|上下に日を重ねた字は？|昌|明/林/晶|昌は上下に日が２つ。晶は３つ。
+森のバス停|次のバスは午前10時35分。|ここから出発まであと45分。|今の時刻に針を合わせよう。|590|-|10時35分から45分戻すと９時50分。|clock
+長さのアトリエ|リボンは１m20cm。|35cmを２本切った。|残りは何cm？|50|-|120−70で50cm。|number
+トンネルの入口|正面の図には ◆○△ と並んでいる。|同じ３つを裏から見ると左右が反対。|裏から見た順に並べよう。|△○◆|○/△/◆|右の三角が左端になる。|seq
+小さな天文台|天体の観察は午後７時15分から。|終了は開始から１時間50分後。|終わりの時計を合わせよう。|545|-|７時15分から１時間50分後は９時５分。|clock`);
+ add('nazo',63,`
+止まった砂時計|赤い砂時計は７分、白は４分。両方同時に始める。|片方が空になってから、もう片方が空になるまでを測る。|測った時間は何分？|3|-|７分と４分の差は３分。|number
+星見台の鍵|３桁の鍵。百の位は一の位の２倍。|十の位は百の位より１小さい。３つの数字の合計は14。|鍵の数字は？|653|-|３の２倍が６で、間に５が入る。|number
+名前のない駅|「きらり、こよみ、ひなた」を縦に重ねて。|上から１文字目、２文字目、３文字目の順に読む。|浮かぶ言葉は？|きよた|きこひ/らよな/りみた|き・よ・た。駅名「きよた」が復元された。
+色を盗む絵本|赤い鳥、白い花、青い空、黄色い月。|絵の中から生き物だけが消えた。植物も生き物だ。|残った２つの色は？|青と黄|白と青/赤と白/赤と黄|鳥と花が消え、空と月が残る。
+霧の分かれ道|右の道が正しいなら、立て札は２枚とも真実。|札①は「左が正しい」、札②は「右が正しい」。道はどちらか１本だけが正しい。|進む道は？|左|右|２枚は矛盾して同時に真実になれない。だから右ではない。
+斜めの花園|上段は「す・き・み」、中段は「と・ず・な」。|下段は「り・い・め」。左上から斜めに進む。|見つかる鳥は？|すずめ|つばめ/ひばり/からす|左上、中央、右下を読んだ。
+真鍮のダイヤル|０から９までのダイヤル。９の次は０、０の前は９。|２から始め、７進み、４戻り、８進む。|最後の数字は？|3|-|２＋７−４＋８＝13。10目盛りで１周。|number
+かくれんぼの晩餐|ネネはユキのすぐ左。クウはネネより左。|ハナはユキより右。４人は横１列だ。|左から名前を並べよう。|クウネネユキハナ|ハナ/ユキ/クウ/ネネ|ネネとユキを一組にすると左右が決まる。|seq
+双子のアトリエ|兄の絵には白い星が６、黒い星が４。|弟は白と黒を逆に塗ってから、白い星を１つ消した。|弟の絵に残った白い星は？|3|-|元の黒４つが白になり、１つ消えて３つ。|number
+夜更けのラジオ|通信ではドが０、ソが１。|送る信号は 1・0・0・1・0・1。|鐘で通信を再現しよう。|ソドドソドソ|ド/レ/ミ/ソ|０をド、１をソに置き換えた。|sound
+３枚の封筒|中身は鍵、手紙、地図。赤の中身は紙ではない。|青には手紙がない。手紙も地図も紙。残りの封筒は白。|赤、青、白の順に中身を答えよう。|鍵地図手紙|地図/手紙/鍵|赤は鍵、青は地図、白は手紙。|seq
+消える足場|○ △ □ の順で踏むと足場は消えずに残る。|２周目は反対の順にたどる。同じ場所を続けて踏んでもいい。|２周分の記号は？|○△□□△○|□/○/△|入り口に戻るときは逆順。|seq
+鉄道模型の夜|Ａ駅からＢ駅へ12分、Ｂ駅からＣ駅へ17分。|Ｂで６分停車し、Ｃ着は午後８時。|Ａ駅を出た時刻に合わせよう。|445|-|移動と停車で35分。８時の35分前は７時25分。|clock
+秘密の製本室|全体で64ページ。１から順に左右に番号を振る。|向かい合う２ページの番号の合計は57。|小さい方の番号は？|28|-|連続する28と29の合計は57。|number
+うずまきの庭|中心から右、下、左、上を繰り返す。|長さは順に１、１、２、２、３。|５つの区間の計９歩を入力しよう。|→↓←←↑↑→→→|↑/←/→/↓|方向を右回りに変えて、２区間ごとに１歩増える。|seq
+秤のない市場|赤い実２個は青い実３個と同じ重さ。|青い実４個は金の実１個と同じ重さ。|金の実３個とつり合う赤い実は？|8|-|金３個は青12個。青３個で赤２個だから赤８個。|number
+白紙の予定表|今年のある月は１日が金曜日。|第３月曜日に集会がある。|何日？|18|-|最初の月曜は４日。２週間足して18日。|number
+数字の水路|水門には「３→10、５→16」とある。|同じ整数をかけ、そのあと同じ整数を足す。|８は何に変わる？|25|-|３倍して１を足す仕掛け。|number
+つぎはぎの国旗|上から赤・白・青の横３本。|上下を逆にしてから、真ん中と下を入れ替える。|最後の旗を上から並べよう。|青赤白|白/赤/青|青白赤から下の２つを交換。|seq
+仮面の舞踏会|ひとりは月、ひとりは星、ひとりは日の仮面。リオは星ではない。|月はナナ。ケイは日ではない。|リオの仮面は？|日|月/星|月と星の候補から外れたリオは日。
+十字路の記憶|北へ６歩、東へ４歩、南へ３歩。|帰り道は縦か横の道だけを進む。|最短で入口に何歩で戻れる？|7|-|西に４、南に３で７歩。|number
+からくり金庫|金庫は２桁。２つの数字の和は11。|十の位と一の位を入れ替えると27小さくなる。|元の数字は？|74|-|７と４の差は３。74−47は27。|number
+星を数える夜|星の数は１、４、９、16、25と増える。|夜ごとに１辺を１つ長くした正方形の形になる。|７夜目の星はいくつ？|49|-|７×７で49個。最後の星は時計塔の真上で輝いた。|number`);
+
+ add('kyoyo',92,`
+北の輪郭|日本のいちばん北にあり、四方を海に囲まれた道。|東には知床半島、南西には渡島半島が伸びる。|該当する都道府県は？|北海道|青森県/岩手県/新潟県|大きなひし形から南西に細長い半島が伸びる姿が特徴。
+冬の星案内|日本の冬の夕方、東の空に三つ星が並ぶ。|その星座の目印はベテルギウスとリゲル。|この星座は？|オリオン座|はくちょう座/こと座/さそり座|三つ星の並びはオリオンの帯。
+時計の海峡|ロンドンの標準時を基準に、東京は９時間進んでいる。|夏時間を使わない日のロンドンは午後10時30分。|東京の翌朝の時計を合わせよう。|450|-|22時30分に９時間足すと翌朝７時30分。|clock
+島と海の地図|赤道は緯度０度。南回帰線は赤道より南にある。|北回帰線と北極圏の境界は、いずれも赤道の北。|北から順にたどろう。|北極圏北回帰線赤道南回帰線|赤道/南回帰線/北回帰線/北極圏|高緯度の北極圏から南へ移動した。|seq
+俳句の小径|古池や　蛙飛びこむ　水の音。|蛙はこの句の季語。作者は奥の細道の旅でも知られる。|作者は？|松尾芭蕉|小林一茶/与謝蕪村/正岡子規|芭蕉が静かな古池の一瞬を詠んだ句。
+活字の森|「吾輩は猫である」「坊っちゃん」「こころ」。|３冊の作者は同じ人物。|同じ作者の作品をもう１冊選ぼう。|草枕|羅生門/舞姫/雪国|４作品はいずれも夏目漱石が書いた。
+時間の地層|地層に逆転はなく、下にあるほど古い。|下から三葉虫、アンモナイト、マンモスの順で出土。|この崖で新しい層から並べよう。|マンモスアンモナイト三葉虫|三葉虫/アンモナイト/マンモス|上の地層から順に読んだ。|seq
+白い粉の研究室|水に溶かしたとき、赤いリトマス紙が青に変わった。|中性なら色は変わらず、酸性なら青い紙が赤くなる。|溶液の性質は？|アルカリ性|酸性/中性|赤から青への変化はアルカリ性の目印。
+地球の縮尺|地図の縮尺は５万分の１。|２つの村は地図上で８cm離れている。|実際の直線距離は何km？|4|-|40万cmは4000m、つまり４km。|number
+天体の行進|地球より内側は水星と金星。|火星は地球のひとつ外側にある。|太陽に近い順に並べよう。|水星金星地球火星|火星/金星/水星/地球|この４つは岩石を主成分とする惑星。|seq
+磁針の旅|方位角は北が０度、東が90度で時計回りに測る。|南西は南と西のちょうど中間。|南西を度数で表すと？|225|-|180度と270度の中間で225度。|number
+インクの系譜|ルネサンスの画家の名を探している。|ミラノで「最後の晩餐」を描き、飛行の研究もした人。|誰の手帳？|レオナルド・ダ・ヴィンチ|モネ/ゴッホ/葛飾北斎|芸術と科学の両方に関心をもった画家。
+時計塔の振り子|２秒で１往復する振り子がある。|１往復で歯車が１歯進む。歯は60個。|歯車が１回転するまで何秒？|120|-|２秒を60回で120秒。|number
+和暦の書庫|明治の次が大正。昭和の次が平成。|大正の次は昭和。|古い元号から順に押そう。|明治大正昭和平成令和|令和/明治/大正/昭和/平成|令和は平成の次の元号。|seq
+折れた光の回廊|白色光をプリズムに通すと色に分かれる。|可視光の波長は赤が長く、紫が短い。|４色を波長の長い順に。|赤黄緑紫|黄/紫/赤/緑|赤から紫へ進むほど波長が短くなる。|seq
+青銅の扉|銅を主成分にスズを加えた古い合金の扉。|真鍮では銅に亜鉛を加える。|この扉の合金は？|青銅|真鍮/純銅/鋼|青銅は銅とスズの合金。
+言葉の博物館|枕草子は清少納言による随筆。|同じ平安時代に紫式部が書いた長編物語を探す。|その本は？|源氏物語|徒然草/方丈記/平家物語|源氏物語は光源氏やその一族を描く物語。
+万華鏡の部屋|中心のまわりに、同じ模様が等間隔で12個ある。|１周は360度。|隣の模様までの角度は何度？|30|-|360を12で割ると30度。|number
+星暦の終着点|西暦が４で割り切れる年は原則うるう年。|ただし100の倍数で400の倍数でない年は平年。|次のうち、うるう年は？|2000年|1900年/2100年/2200年|2000は400で割り切れる。星の暦の欠けた１日が戻った。`);
+
+// The 12 tablets use existing clear flags, including older saves.
+ const tablets=[1,5,8,10,11,20,21,52,58,61,86,111],letters='ほしのきおくのおうこくへ';
+ const memories=['夜明けに門を作ったのは誰だったっけ。','地図にない道を歩いたことがある。','氷の底に、星が眠っていた。','丘で数えた足跡は十三人分。','塔の主はいつもひとりだった。','絵の中の影が、こちらに手を振った。','古い時計は９時に止まっていた。','裏を向いた地図には王国があった。','持ち帰った時計の裏を見て。','０番線には、乗れなかった子がいた。','その子はいつも星のかけらを手にしていた。','あの子の名前は、ステラ。'];
+ function starMap(){
+  view('十二の石板');let count=tablets.filter(clearedStage).length;
+  put('星の記憶の王国　◆ '+count+' / 12','pm-caption');put('「かんさつの塔」に残された印は十二個。仲間たちが忘れてしまった旅の記憶を、探偵手帳に集めよう。');
+  const grid=put(null,'pm-grid');
+  for(let [j,n] of tablets.entries()){
+   let ok=clearedStage(n);btn((ok?'★ '+letters[j]:'◇ '+(j+1))+'　'+AREAS[n].name,()=>{
+    if(ok){put(memories[j],'pm-card',body);modal.scrollTop=modal.scrollHeight;return}
+    close();stgMode=modeOfArea(n);openStageSel(null);stgMode=modeOfArea(n);renderStageSel();$('stgList').querySelectorAll('.stgB')[stageNoOf(n)-1].scrollIntoView({block:'center'})
+   },grid,ok?'sel':'')
+  }
+  if(count===12){
+   put('「'+letters+'」　時計の針がひらく、最後の駅。','pm-card');
+   if(book.clock)btn('王国の門へ',()=>challenge({title:'星の門',q:'時計の裏には「長い針は北、短い針は西」。針を合わせよう。',answer:'540',type:'clock'},kingdom,starMap));
+   else btn('２階に振り子時計を飾り、時計に触れる',catalogue)
+  }
+  if(book.ending)btn('エンディングをもう一度',ending)
+ }
+ function kingdom(){
+  view('星の記憶の王国',starMap);put('「灯った星をすべて消すと、十三番目が目を覚ます」','pm-caption');
+  put('タップした星と、その上下左右の星が反転します。斜めは変わりません。');
+  const grid=put(null,'pm-grid');grid.style.gridTemplateColumns='repeat(3,1fr)';
+  const cells=[],state=Array(9).fill(false);let moves=0;
+  function flip(j){for(let k=0;k<9;k++)if(Math.abs(k%3-j%3)+Math.abs(Math.floor(k/3)-Math.floor(j/3))<=1)state[k]=!state[k]}
+  function paint(){cells.forEach((b,i)=>{b.textContent=state[i]?'★':'·';b.style.cssText='margin:1px;height:min(18vw,74px);font-size:30px;background:'+(state[i]?'#53447a;color:#ffe49b':'#292043;color:#9d8ec1')})}
+  function reset(){state.fill(false);[0,2,4,7].forEach(flip);moves=0;paint()}
+  for(let i=0;i<9;i++)cells.push(btn('',()=>{flip(i);moves++;paint();sfx('pick');if(!state.some(Boolean)){book.ending=true;book.bestEnding=Math.min(moves,book.bestEnding||99);save();ending()}},grid));
+  reset();let r=row();btn('最初から',reset,r);btn('モモのヒント',()=>{put('最初の配置では上の両すみと、真ん中の列の下２つを１回ずつ押すと…？','pm-card')},r)
+ }
+ function stella(g,x,y,t){
+  let rows=['....y....','...yyy...','.cyyyyc..','ccpppppcc','cplllllpc','cpldldlpc','.cplllpc.','..cwpwc..','.ccpwppc.','ccpwwwwpc','.ppppppp.','..d...d..'],pal={y:'#ffcf60',c:'#8175d5',p:'#3e326d',d:'#211b43',w:'#e8fcff',l:'#ffe0bd'};
+  let bob=2*Math.sin(t/460);
+  rows.forEach((s,i)=>[...s].forEach((c,j)=>{if(c!=='.')R_(g,pal[c],x+(j-4)*3,Math.floor(y+(i-10)*3+bob),3,3)}));sym11(g,'star',x+14,y-14+bob,4,'#ffe695')
+ }
+ function ending(){
+  view('十三番目の星',starMap);let cv=mkCv(320,145),g=cv.getContext('2d');body.append(cv);cv.style='width:100%;border-radius:12px';
+  let start=performance.now();
+  function frame(t){if(!cv.isConnected||!modal.open)return;
+   let dt=t-start;R_(g,'#231c49',0,0,320,145);
+   for(let i=0;i<58;i++){g.globalAlpha=.5+.4*Math.sin(t/480+i);R_(g,'#ffe6b9',hsh(i,11)*320,hsh(i,23)*130,2,2)}g.globalAlpha=1;
+   for(let i=0;i<12;i++){let a=i*Math.PI/6;let u=Math.min(1,dt/1900);sym11(g,'star',160+Math.cos(a)*(170-u*52),70+Math.sin(a)*(100-u*48),5,'#ffe4ac')}
+   light(g,160,78,62,.45);stella(g,160,92,t);requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame);sfx('gate');
+  put('ステラ「おかえり。わたしが、かんさつの塔の主だよ」','pm-card');
+  put('王国を包む夜を照らすため、ステラは自分の記憶を十二の星に分けた。ひとり残った駅で、仲間が名前を呼ぶのをずっと待っていたのだ。');
+  put('モモ「今度は十三人で帰ろう。みんなの部屋へ」','pm-card');put('✦　おしまい　✦　２階にステラがやってきました。','pm-caption');
+  btn('みんなの部屋へ',()=>{close();changeFloor(1)})
+ }
+ boots.push(()=>{
+  pages.unshift(['十二の石板',starMap]);
+  let original=annexDraw;annexDraw=()=>{original();if(book.ending&&floor===1)stella(roomCv.getContext('2d'),342,265,performance.now())};
+  let prior=saveEx,count=tablets.filter(clearedStage).length;
+  saveEx=()=>{prior();let c=tablets.filter(clearedStage).length;if(c>count){count=c;tip('石板を発見！　手帳「十二の石板」へ　'+c+'/12')}};
+  api.starMap=starMap;api.kingdom=kingdom;
+ });
+
+
+
+// Keep the slot picker accessible on short screens. Keep the exit visible in long chapter lists.
+ boots.push(()=>{
+  document.head.append(el('style',`
+   #titleScr{padding:calc(15px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));gap:9px}
+   #titleScr>*{flex-shrink:0}
+   #titleScr img{width:min(140px,17dvh);margin-top:auto}
+   #titleScr h1{font-size:clamp(22px,7.2vw,36px)}
+   #titleScr .tslab{margin-top:9px;font-weight:bold}
+   #titleScr .tstars{font-size:11px}
+   #titleScr .tnote{margin-top:5px}
+   #titleScr #startBtn{margin:5px 0 6px;font-size:18px;padding:11px 29px}
+   #slotRow{height:clamp(82px,15dvh,158px);margin:0;overscroll-behavior:contain;scrollbar-width:thin}
+   #slotRow .slotB small{white-space:normal;max-width:60%;text-align:right}
+   #pmSlotControls{display:flex;gap:5px;justify-content:center;width:100%}
+   #pmSlotControls button{margin:0;font-size:12px;padding:8px}
+   #stgScr{padding:calc(14px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom))}
+   #stgList{overflow-y:auto;overscroll-behavior:contain;padding:0 2px 8px}
+   #stgTabs{position:sticky;top:0;z-index:5;background:#2b2155;padding-bottom:8px;margin:0}
+   #stgClose{margin-top:8px}#stgScr .stgT{font-size:17px;margin-bottom:8px}
+   .stgB{scroll-margin-top:105px}
+   #lead button{font-size:13px;padding:7px 2px;gap:3px}
+   #lead .cic{height:30px}
+   @media(max-width:350px){#titleScr .tsub{letter-spacing:.02em}#modeRow button{padding:7px 6px}#lead button{font-size:11px}}
+  `));
+  if($('titleScr')){
+   let group=el('div');group.id='pmSlotControls';$('slotRow').after(group);group.append($('tsnd'),$('nameBtn'),$('delBtn'));
+   let selected=$('slotRow').querySelector('.on');if(selected)$('slotRow').scrollTop=selected.offsetTop-$('slotRow').firstChild.offsetTop;
+   let play=false;$('modeRow').addEventListener('click',e=>{if(e.target.closest('button'))play=true});
+   $('startBtn').addEventListener('click',()=>{if(play)setMode('explore')});
+   $('titleScr').querySelector('.tsub').textContent='星の記憶の王国　✦　なぞとき探検';
+  }
+  let render=renderStageSel;renderStageSel=()=>{render();$('stgList').scrollTop=0;let ids=MODES[stgMode].areas,list=$('stgList').querySelectorAll('.stgB');
+   for(let [i,b] of list.entries()){
+    if(ids[i]===AREA&&!clearedStage(AREA)){
+     b.disabled=false;b.onclick=()=>{$('stgScr').hidden=true;if(stgCb){let cb=stgCb;stgCb=null;let saved=EX.pos;cb(AREA);if(saved){EX.pos=saved;resetPos();saveEx()}}else setMode('explore')};
+     b.style.borderColor='#54d4bc'
+    }
+   }
+  };
  });
 
 
