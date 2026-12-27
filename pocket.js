@@ -173,6 +173,149 @@ window.Pocket=(()=>{
  @media(max-height:780px){.w{padding-top:4px}.w h1{display:none}#ex{max-width:calc(54dvh * .8)}.pm-menu{margin-bottom:4px}}
  `;
  const api={register,start,exit:()=>gates.some(f=>f()),get data(){return book},walk,home,save,close,setup,boots,pages};
+// 2. Field routes, interactive locks and clue cards
+ const quests={},wins=[],widgets={};
+ function add(mode,id,rows){
+  for(let line of rows.trim().split('\n')){
+   const [title,a,b,q,answer,choices,why,type]=line.split('|');
+   if(!why||quests[id])throw Error('Invalid quest '+id);
+   quests[id++]={title,a,b,q,answer,choices:choices.split('/'),why,type,mode}
+  }
+ }
+ function terrain(n){
+  let o=AREAS[n].objs,grid=Array.from({length:MH},(_,y)=>Array.from({length:MW},(_,x)=>{
+   if(!x||x===19||!y||y===17)return y===0&&(x===9||x===10)?'G':'#';
+   if([9,10].includes(x)||o.some(p=>p.x===x&&p.y===y))return '=';
+   if([o[0].y,o[1].y,o[2].y,15].includes(y))return x>2&&x<17?'=':'.';
+   if(y===8)return n%2?'~':'#';
+   let z=hsh(x+n,y,n+4);return z<.09&&x!==8&&x!==11?'#':z<.23?',':'.'
+  }));return grid
+ }
+ setup.push(()=>{
+  for(const [id,q] of Object.entries(quests)){let n=+id;
+   if(!MODES[q.mode])MODES[q.mode]={label:'事件簿',areas:[]};
+   MODES[q.mode].areas.push(n);
+   let a=n%2?5:14,b=19-a;
+   AREAS[n]={name:q.title,start:[10,15],build:()=>terrain(n),objs:[
+    {id:'pmA',x:a+n%3-1,y:12+n%3},{id:'pmB',x:b-n%3+1,y:5+n%3},
+    {id:'pmLock',x:n%2?8:11,y:2},{id:'gate',x:9,y:0,w:2}]}
+  }
+  for(const [k,m] of Object.entries(MODES)){let high=EX.maxm[k]||1;
+   m.areas.forEach((id,i)=>{if(clearedStage(id))high=Math.max(high,i+2)});EX.maxm[k]=Math.min(m.areas.length,high)}
+ });
+ const flag=(key,n=AREA)=>'pm'+key+n;
+ function panel(q,back){view(q.title,back);for(const k of ['a','b'])if(EX.f[flag(k)])put(q[k],'pm-card');let t=put(q.q,'pm-caption');ruby(t)}
+ function mix(list,n=AREA){return list.map((item,i)=>[item,hsh(i+4,n+3,771)]).sort((a,b)=>a[1]-b[1]).map(a=>a[0])}
+ function challenge(q,done,back=close){
+  panel(q,back);
+  function check(v){if(v!==q.answer){sfx('bad');tip('まだ違うみたい。手がかりを読み直そう');return false}
+   sfx('ok');done();return true}
+  if(widgets[q.type])return widgets[q.type](q,check);
+  const opts=mix(q.choices);
+  if(q.type==='seq'||q.type==='sound'){
+   if(q.type==='sound')btn('鐘をもう一度聞く',()=>q.answer.split('').forEach((a,i)=>setTimeout(()=>bellTone(q.choices.indexOf(a)),440*i)));
+   let seq=[],label=put('…','pm-card'),r=put(null,'pm-grid'),show=()=>label.textContent=seq.join('  ›  ')||'…';
+   for(let a of opts)btn(a,()=>{if(seq.length>=10)return;if(q.type==='sound')bellTone(q.choices.indexOf(a));seq.push(a);show()},r);
+   let controls=row();btn('１つ戻す',()=>{seq.pop();show()},controls);btn('決定',()=>check(seq.join('')),controls,'sel')
+  }else if(q.type==='number'){
+   let v=el('input');v.inputMode='numeric';v.placeholder='数字を入力';body.append(v);btn('錠を開ける',()=>check(v.value.trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248))))
+  }else for(let v of mix([q.answer,...opts]))btn(v,()=>check(v))
+ }
+ widgets.clock=(q,check)=>{
+  let c=mkCv(240,170),g=c.getContext('2d'),m=60;body.append(c);c.style='display:block;margin:auto';
+  function hand(a,len,col){g.strokeStyle=col;g.lineWidth=5;g.beginPath();g.moveTo(120,85);g.lineTo(120+Math.sin(a)*len,85-Math.cos(a)*len);g.stroke()}
+  function draw(){disc(g,'#39284f',120,85,82);disc(g,'#fbe5af',120,85,76);g.font='bold 15px sans-serif';g.textAlign='center';for(let i=1;i<=12;i++){g.fillStyle='#382657';g.fillText(i,120+Math.sin(i*Math.PI/6)*62,90-Math.cos(i*Math.PI/6)*62)}
+   hand(m*Math.PI/360,36,'#49395d');hand(m*Math.PI/30,52,'#cf5365');disc(g,'#c47d35',120,85,5)}
+  draw();let r=row();for(let [d,t] of [[60,'時 ＋'],[-60,'時 −'],[5,'分 ＋'],[-5,'分 −']])btn(t,()=>{m=(m+d+720)%720;draw()},r);btn('針を止める',()=>check(String(m)))
+ };
+ widgets.water=(q,check)=>{
+  let a=[0,0],cap=[5,3],label=put('','pm-card'),draw=()=>label.textContent=a.map((v,i)=>['大','小'][i]+'　'+'■'.repeat(v)+'□'.repeat(cap[i]-v)+'　'+v+' L').join('\n');
+  draw();for(let i=0;i<2;i++){let j=1-i,r=row(),t=i?'小':'大';btn(t+'を満タン',()=>{a[i]=cap[i];draw()},r);btn(t+'を空に',()=>{a[i]=0;draw()},r);btn(t+'→'+(i?'大':'小'),()=>{let k=Math.min(a[i],cap[j]-a[j]);a[i]-=k;a[j]+=k;draw()},r)}
+  btn('大きなつぼを渡す',()=>check(''+a[0]))
+ };
+ widgets.beam=(q,check)=>{
+  let a=[0,0],c=mkCv(300,168),g=c.getContext('2d');body.append(c);
+  function draw(){g.fillStyle='#2a2247';g.fillRect(0,0,300,168);
+   for(let i=0;i<2;i++){let x=72+150*i;g.strokeStyle='#b3eaf7';g.lineWidth=7;g.beginPath();g.moveTo(x-15,a[i]?85:55);g.lineTo(x+15,a[i]?55:85);g.stroke()}
+   sym11(g,'star',222,142,16,'#fac85f');g.strokeStyle='#ffe891';g.lineWidth=3;g.beginPath();g.moveTo(72,164);g.lineTo(72,70);g.lineTo(a[0]?222:0,70);if(a[0])g.lineTo(222,a[1]?0:142);g.stroke()}
+  draw();let r=row();for(let i=0;i<2;i++)btn((i?'右':'左')+'を回す',()=>{a[i]^=1;draw()},r);btn('光を送る',()=>check(a.join('')))
+ };
+ function unlock(q){
+  let f=EX.f;f[flag('open')]=true;record(q.title+'・解決',q.why);saveEx();close();sfx('gate');say(['封印がとけた！　'+q.why,'北の門をくぐろう。'])
+ }
+ function investigate(o){let q=quests[AREA];if(!q)return false;
+  if(!o){say([hintText()]);return true}
+  if(o.id==='gate'){say([gateOpen()?'門の奥へ歩いて進もう。':hintText()]);return true}
+  if(o.id==='pmLock'){
+   if(gateOpen())say([q.why]);else if(!EX.f[flag('a')]||!EX.f[flag('b')])say([hintText()]);
+   else challenge(q,()=>unlock(q));return true
+  }
+  if(!['pmA','pmB'].includes(o.id))return false;
+  const k=o.id.slice(-1).toLowerCase();EX.f[flag(k)]=true;saveEx();record(q.title+'・'+k.toUpperCase(),q[k]);say([q[k],hintText()]);return true
+ }
+ actions.push(investigate);
+ function hint(){if(gateOpen())return '北の門をくぐろう';
+  let i=!EX.f[flag('a')]?0:!EX.f[flag('b')]?1:2,o=OBJ[i];return (o.y>8?'南':o.y>3?'北':'いちばん北')+(o.x<9?'西':'東')+'の'+['印 Ａ を調べよう','印 Ｂ を調べよう','金の宝箱を開けよう'][i]}
+ function finish(n){
+  let key=n===1?'cleared':'cleared'+n,md=modeOfArea(n),i=stageNoOf(n),next=MODES[md].areas[i];
+  if(!EX.f[key]){EX.f[key]=true;for(let c of order){addStat(c,'c',3);addStat(c,'b',2)}
+   EX.maxm[md]=Math.max(EX.maxm[md],next?i+1:i);saveEx();sfx('gate')}
+  for(let w of wins)w(n);gateBack();
+  say(['✦ '+name()+'　クリア！',next?'次は「'+AREAS[next].name+'」へ。':'この章をすべて解決したよ！'],[next?'次へ':'ステージ選択','ここに残る'],k=>{if(!k){if(next)doStageJump(next);else openStageSel(null)}})
+ }
+ gates.push(()=>{if(AREA<10)return false;finish(AREA);return true});
+ boots.push(()=>{
+  let oldGate=gateOpen,oldGoal=goalText,oldHint=hintText,oldDraw=drawObj,oldNear=nearest;
+  for(let n of Object.keys(quests))STAGE_FLAGS[n]=['a','b','open','skill'].map(k=>flag(k,n));
+  gateOpen=()=>quests[AREA]?!!EX.f[flag('open')]:oldGate();
+  goalText=()=>quests[AREA]?hint():oldGoal();hintText=()=>quests[AREA]?hint():oldHint();
+  nearest=()=>{let o=oldNear();if(!quests[AREA])return o;let p=leader();return OBJ.find(a=>a.id.startsWith('pm')&&Math.hypot(p.x-a.x*48-24,p.y-a.y*48-30)<48)||o};
+  drawObj=(g,o,t)=>{
+   if(!o.id.startsWith('pm'))return oldDraw(g,o,t);
+   let x=o.x*48+24,y=o.y*48+20,m=o.id==='pmLock',k=o.id.slice(-1),ok=m?gateOpen():EX.f[flag(k.toLowerCase())];
+   if(!m)oldDraw(g,{...o,id:'tablet'},t);
+   else{for(let [a,b,w,h,c] of [[-22,-9,44,30,'#442644'],[-19,-7,38,25,'#b35834'],[-17,-4,34,6,'#ed9850'],[-22,2,44,4,'#ffcf68'],[-16,-9,4,29,'#ffd574'],[12,-9,4,29,'#ffd574'],[-5,0,10,10,'#ffdc75'],[-2,2,4,6,'#663039']])R_(g,c,x+a,y+b,w,h)}
+   y+=Math.round(2*Math.sin(t/360))-40;R_(g,'#31234a',x-13,y-13,26,26);R_(g,ok?'#a4e8b9':'#ffde7c',x-11,y-11,22,22);g.fillStyle='#39294f';g.textAlign='center';g.font='bold 16px sans-serif';g.fillText(ok?'✓':m?'★':k,x,y+6)
+  };
+  let stage=$('stgBtnT');stage.addEventListener('click',()=>{},true);
+  const oldJump=doStageJump;doStageJump=n=>{oldJump(n);if(mode!=='explore')setMode('explore')};
+  api.quests=quests;api.challenge=challenge;api.finish=finish;
+ });
+ add('kids',21,`
+時計職人の家|長い針は真上を向く。|短い針は西を指す。|時計を合わせて鐘を鳴らそう。|540|-|長い針が12、短い針が9で9時。|clock
+水の神殿|大きなつぼは5 L。小さなつぼは3 L。|移すときは、片方が空か満タンになるまで。|大きなつぼに4 Lを作ろう。|4|-|5から3を移し、残った2を小へ。大を満たして小に1移そう。|water
+分数のケーキ屋さん|ケーキを同じ大きさの8切れにした。|半分と、さらに全体の4分の1が売れた。|何切れ残った？|2|0|半分は4切れ、4分の1は2切れ。残りは2切れ。|number
+星降る丘|北の星から始める。星は東西南北に１つずつ。|時計回りに一周し、最初の星に戻る。|星を順につなごう。|北東南西北|北/南/西/東|北→東→南→西→北で、ひし形ができた。|seq
+光の研究所|光は左下から上へ進む。|鏡に当たると直角に曲がる。|２つの鏡を回して星に光を送ろう。|10|-|光を右へ、次に下へ反射させた。|beam
+サイコロの迷宮|横に ①②③④ が並ぶ。|②の上に⑤、下に⑥がある展開図。|組み立てたとき④の向かいは？|②|①/③/⑤/⑥|横４枚は筒になるので１枚飛ばした面と向かい合う。
+漢字の森|木へんで始まる３文字。|右側の部品は、毎・寸・交 の順。|３文字を順に作ろう。|梅村校|校/海/村/梅/林|木に毎で梅、寸で村、交で校。|seq
+音の洞窟|鐘はド・レ・ミ・ソ。音は何度でも聞ける。|楽譜にも ミ ド ソ レ ミ と記されている。|洞窟の音を再現しよう。|ミドソレミ|ド/レ/ミ/ソ|最後も最初と同じミだよ。|sound
+立体の遺跡|下は縦3、横3のすきまのない正方形。|その上は縦2、横2。さらに上に1つ。|積み木は全部でいくつ？|14|-|下から9＋4＋1で14個。|number
+お買い物の街|りんごは80円。みかんは50円。|合計で5個買って310円。|りんごは何個？|2|-|全部みかんなら250円。30円ずつ増やして2個。|number
+点字の図書館|左の列は上から1・2・3。右の列は4・5・6。|あ=1　い=12　か=16　き=126。|「16」「126」を読もう。|かき|きか/いき/あか|1と6が「か」、1と2と6が「き」。
+十二支の神社|北は子、東は卯、南は午、西は酉。|神さまの道は日の出から時計回りに一周。|東から４つの石を押そう。|卯午酉子|子/卯/午/酉|東、南、西、北の順。|seq`);
+ add('nazo',51,`
+消えた郵便屋さん|たびに出ます。／きっと戻る。|のこした手紙。／うらを見て。|４行の頭をつなぐと、どこへ行く？|滝の裏|駅の裏/木の上/塔の中|「た・き・の・う・ら」だ。
+逆さまの世界|鏡の地図には ↑ → ↓ → 。|地図を180度回転。矢印を読む順番は同じ。|進む向きを入力しよう。|↓←↑←|↑/↓/←/→|上下も左右も逆になる。|seq
+嘘つきの村|アオ「ミドリが持ってる」 アカ「ぼくじゃない」|ミドリ「アオはうそつき」 本当は１人。宝石の持ち主も１人。|持っているのは？|アカ|アオ/ミドリ|アオとミドリは逆の証言。アカは必ずうそになる。
+無限回廊|最初の部屋の紋章は ◆◇○◇◆。|同じ並びの部屋に戻るとやり直し。|違う部屋を選ぼう。|◆◇○◆◇|◆◇○◇◆/◆◇○◇◆|右端の２つが入れ替わっていた。
+忘れられた図書館|背表紙の数字は 旅=4、星=2、夜=1、の=3。|小さい順で１つの題名になる。|本棚に並べよう。|夜星の旅|の/夜/星/旅|本の題名は「夜星の旅」だった。|seq
+月の満ち欠けの神殿|見えない月から始め、次第に明るくなる。|満月のあとにも半月がある。上弦は満月の前。|月を１周期分並べよう。|新月上弦満月下弦|下弦/上弦/新月/満月|新月から上弦を経て満月、次いで下弦。|seq
+透明な文字の研究室|紙の上には 日木月火星水 とある。|光を当てると２、４、６番目の文字だけが残った。|残る文字を順に押そう。|木火水|日/月/木/火/水/星|偶数の位置の文字が残った。|seq
+時を戻す時計塔|現在の表示は午前1時20分。|塔が止まったのはその95分前。|過去の時刻に時計を戻そう。|705|-|日付をまたいで午後11時45分になる。|clock
+ふたつの世界|表で白を押すと裏の黒と青が反転。黒を押すと裏の白だけ反転。|裏はすべて消灯。表の青を押すと裏の青だけ反転。|裏の白と黒だけを点灯させるには？|３色すべて|白と黒/青と黒/白と青|白と黒で全点灯。青だけもう一度反転する。
+記憶を失った屋敷|停電の前に足音。その前に鍵が鳴った。|窓が開いたのは停電の直後。その後に雨が降った。|出来事を復元しよう。|鍵足音停電窓雨|雨/鍵/停電/足音/窓|鍵、足音、停電、窓、雨の順だ。|seq
+0番線の夜行列車|停車順は「みなと」「たけやま」「いずみ」。|古い切符の穴は左から順に３、２、１文字目。|次に調べるものは？|時計|汽笛/切符/座席|と・け・い。持ち帰った時計を覚えておこう。
+すべてを見ていた星|星は月のあと、雲より前。太陽は一番最後。|空には４つの印が１回ずつ輝く。|光る順を再現しよう。|月星雲太陽|星/月/雲/太陽|月から星へ、雲を通って太陽へ。|seq`);
+ add('kyoyo',86,`
+歴史の砂時計|動乱の時代から統一の時代へ。|本能寺は1582年、関ヶ原は1600年。|古い出来事から並べよう。|本能寺関ヶ原江戸開府明治維新|明治維新/江戸開府/本能寺/関ヶ原|1582、1600、1603、1868年の順。|seq
+元素の工房|壁に 金・銀・鉄・銅 と刻まれた。|鉄はFe、銅はCu。|対応する元素記号で錠を開こう。|AuAgFeCu|Ag/Au/Fe/Cu|金Au、銀Ag、鉄Fe、銅Cu。|seq
+国旗の港|赤い円、赤いカエデ、緑の地に黄色いひし形。|旗は順に日本、カナダ、ブラジル。|世界地図上の地域を順に選ぼう。|アジア北米南米|南米/北米/アジア/欧州|日本は東アジア、カナダは北米、ブラジルは南米。|seq
+絵画修復室|北斎の「神奈川沖浪裏」を修復中。|波の奥に山、手前に小舟が描かれている。|後から描き足されたものは？|蒸気機関車|富士山/小舟/白い波頭|巨大な波、富士山、舟が見える浮世絵。
+古代文字の石室|遺跡の数字は加算式。縦棒は1、弓形は10。|渦巻は100。渦が２、弓が４、棒が３。|石室の番号は？|243|-|200＋40＋3。|number
+確率の扉|当たり１つ、はずれ２つ。扉を１つ選んだ。|正解を知る案内人は必ず別のはずれを１つ開け、必ず変更を勧める。|必ず変更する作戦の当たる確率は？|2/3|1/3|最初にはずれを選んだときに変更で勝てる。`.replace('2/3|1/3','３分の２|３分の１/２分の１'));
+
+
  // EXTENSIONS
  return api
 })();
