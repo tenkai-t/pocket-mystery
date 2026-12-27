@@ -475,6 +475,100 @@ window.Pocket=(()=>{
  });
 
 
+// 6. The annex and garden keep coordinates independent of original furniture.
+ const decor=[[2,'光る水晶'],[8,'氷のオルゴール'],[24,'天体望遠鏡'],[58,'振り子時計'],[29,'古代の石像'],[61,'夜行列車'],[55,'魔法の本棚'],[22,'熱帯魚の水槽']];
+ let floor=0,dragPiece,activePiece=-1,touchAt=0;
+ const totalClear=()=>Object.keys(AREAS).filter(n=>clearedStage(+n)).length;
+ const dayKey=()=>new Date(Date.now()+32400000).toISOString().slice(0,10);
+ function catalogue(){
+  view('２階のコレクション');put('入手した家具を飾ろう。指で移動できるよ。振り子時計には秘密があるみたい。');
+  for(const [i,[n,t]] of decor.entries()){
+   let ok=clearedStage(n),on=!!book.decor[i];let b=btn((on?'しまう　':ok?'飾る　':'◇　')+t+'　／　'+AREAS[n].name,()=>{
+    if(on)delete book.decor[i];else book.decor[i]=[54+(i%4)*92,100+Math.floor(i/4)*90];
+    save();changeFloor(1);close()
+   });b.disabled=!ok
+  }
+ }
+ function changeFloor(i){floor=i;activePiece=-1;setMode('room');$('editUI').hidden=true;
+  $('editToggle').hidden=i>0;document.querySelectorAll('#pmFloors button').forEach((b,j)=>b.classList.toggle('on',j===i));
+  $('annex').hidden=i===0;$('annex').textContent=i===1?'家具を選ぶ':'畑を育てる';$('annex').onclick=i===1?catalogue:garden;
+  $('pmInfo').textContent=['','家具をドラッグで移動。タップして調べよう。','畑をタップして種まき・水やり・収穫。'][i]
+ }
+ function fieldTick(v){return Math.min(3,(v.water?1:0)+Math.floor((Date.now()-v.time)/120000))}
+ function garden(){
+  view('星の菜園');put('２分で１段階育ちます。水やりで１段階進みます。収穫した実は仲間に贈れます。');
+  put('星の実　× '+book.fruit,'pm-caption');
+  for(let i=0;i<4;i++){let v=book.plot[i],k=v?fieldTick(v):0;
+   let b=btn((i+1)+'番畑　'+(!v?'種をまく':k>=3?'収穫する':v.water?'育ち中　'+k+'/3':'水をあげる'),()=>{
+    if(!v)book.plot[i]={time:Date.now()};else if(k>=3){book.fruit++;delete book.plot[i]}else v.water=true;save();garden()
+   });b.disabled=!!v&&!!v.water&&k<3}
+ }
+ function wardrobe(c=room.mem[0]){
+  view('衣装と仲間');let s=el('select');body.append(s);
+  for(const id of ALL7.filter(k=>k!=='shiratuki'||shiraUnlocked()))s.add(new Option(NAMES2[id],id,false,c===id));s.onchange=()=>wardrobe(s.value);
+  let i=ALL7.indexOf(c),bday=String(i+1).padStart(2,'0')+'-'+String((i*7)%26+1).padStart(2,'0'),gift=dayKey().endsWith(bday);
+  let card=put(null,'pm-card');card.append(charIcon(c));put('きずな '+EX.stats[c].b+'　誕生日 '+bday.replace('-','月')+'日','line',card);
+  if(gift)btn('誕生日を祝う',()=>{if(book.partyDay?.[c]===dayKey())return tip('今日はお祝い済み！');(book.partyDay??={})[c]=dayKey();book.fruit+=3;save();sfx('gate');tip('お礼に星の実を３個もらったよ')});
+  let h=btn('星の実を贈る　× '+book.fruit,()=>{book.fruit--;addStat(c,'b',3);saveEx();save();wardrobe(c);sfx('ok')});h.disabled=!book.fruit;
+  btn('一緒にお話しする',()=>{let c2=room.mem.find(k=>k!==c)||'ribbon',t=NAMES2[c]+'「'+['あの石板、何かの地図みたい。','雲の上に小さな島が見えたよ。','時計の針を直してみたいな。','甘い匂いがする…おやつかな？','星の道を照らしてあげる。','雪のお城を作ろうよ。','炎の色が変わったよ！','砂を払うと何か読めそう。','影がもうひとつあるよ。','水の音、聞こえる？','風の向きが変わったね。','十三番目の星を見たことがある？'][i]+'」';
+   let line=t+'\n'+NAMES2[c2]+'「'+(EX.stats[c].b>=15?'今度はふたりで秘密の場所へ行こうね。':'次の探検も一緒に行こう！')+'」';if(EX.stats[c].b>=15)record(NAMES2[c]+'の約束',line);log(line);put(line,'pm-card',card)});
+  if(!D.chars[c].items?.wizard)return put('この仲間は専用の衣装で冒険します。');
+  let grid=put(null,'pm-grid');for(let [j,it] of D.items.entries()){
+   let need=[0,8,1,2,0,0,3,4,5][j],eq=S.cur[c]?.[it.slot]===it.id;let b=btn(it.name+(eq?' ✓':totalClear()<need?'（'+need+'面）':''),()=>{
+    (S.cur[c]??={})[it.slot]=eq?null:it.id;persist();delete icrop[c];renderLeaders();wardrobe(c)
+   },grid,eq?'sel':'');b.disabled=!eq&&totalClear()<need;b.prepend(thumb(c,it.id))
+  }
+ }
+ function furnishing(g,i,x,y,t){
+  g.save();g.translate(Math.round(x),Math.round(y));let b=(c,x,y,w,h)=>R_(g,c,x,y,w,h),brown='#764455',gold='#efbb64',dk='#352647',z=Math.sin(t/360);
+  b('#53234555',-29,-3,58,6);b(brown,-25,-10,50,9);b(gold,-26,-12,52,4);
+  if(i===0){b(gold,-4,-9,8,5);light(g,0,-36,36,.75);for(let j=-2;j<=2;j++)b(j<0?'#c8ffff':'#769cf3',j*5,-55+Math.abs(j)*8+3*z,6,39-12*Math.abs(j))}
+  if(i===1){b('#678ac2',-21,-30,42,18);b('#c1ffff',-25,-36,50,8);b('#365d80',-8,-28,16,8);b(gold,-2,-26,5,5);b('#ebfdff',-21,-35,39,3);sym11(g,'star',0,-47+z*4,11,gold)}
+  if(i===2||i===4){let s=furnSpr(i===2?'scope':'pot',0);g.drawImage(s.cv,-s.w/2,-s.h-10);if(i===4){b('#978397',-12,-52,24,30);b('#393451',-8,-42,4,4);b('#393451',5,-42,4,4);b(gold,-14,-54,28,5)}}
+  if(i===3){b(gold,-18,-74,36,3);b(brown,-16,-73,32,61);b(dk,-10,-46,20,31);b(gold,Math.round(4*z)-1,-45,3,21);disc(g,gold,Math.round(6*z),-22,5);disc(g,'#ffeab2',0,-58,13);b(dk,-1,-67,2,10);b(dk,-9,-59,9,2)}
+  if(i===5){let u=Math.round(z*12);b(dk,-33,-16,66,3);for(let j=-1;j<=1;j++){b(j?'#da6955':'#7295ba',u+j*19-8,-32,17,13);b('#ffe1a5',u+j*19-6,-30,10,5);disc(g,dk,u+j*19,-18,3)}}
+  if(i===6){b(dk,-28,-64,56,52);b(brown,-26,-61,52,47);b(gold,-29,-65,58,4);b('#c07c56',-26,-39,52,4);for(let j=0;j<2;j++)for(let k=0;k<6;k++){b([gold,'#a4dfc2','#c55768'][k%3],k*8-23,j*22-56+(k===1?Math.round(6*z):0),6,16)}}
+  if(i===7){b(dk,-30,-48,60,36);b('#61bbda',-28,-46,56,30);b('#adeef2',-28,-46,56,3);for(let j=0;j<6;j++){b('#ffe5bc',-27+j*9,-19,10,3);b('#82db7d',-25+j*9,-22-j%3*3,3,5+j%3*3);b('#e2ffff',-24+j*8,-42+Math.round(5*z+j),2,2)}for(let j=0;j<3;j++){let u=Math.round(16*Math.sin(t/670+j*2));b(j?gold:'#ed6858',u-5,j*7-40,9,5);b('#fff7df',u-8,j*7-40,3,3)}}
+  if(activePiece===i&&performance.now()-touchAt<1800)for(let j=0;j<5;j++)sym11(g,'star',Math.sin(t/250+j)*22,-57-j*6+z*4,4,'#fff3a2');
+  g.restore()
+ }
+ function annexDraw(){
+  let g=roomCv.getContext('2d'),t=performance.now();g.setTransform(4,0,0,4,0,0);g.imageSmoothingEnabled=false;
+  let garden=floor===2;
+  if(!garden){
+   g.drawImage(bgc&&bgBand===skyBand()?bgc:makeBg(skyBand()),0,0);
+   for(let [i,[x,y]] of Object.entries(book.decor))furnishing(g,+i,x,y,t);
+   if(!Object.keys(book.decor).length){g.fillStyle='#392743';g.font='bold 15px sans-serif';g.textAlign='center';g.fillText('探索で集めた家具を飾ろう',192,210)}
+  }else{
+   R_(g,'#7fbd79',0,0,384,336);for(let i=0;i<120;i++)R_(g,'#ade184',hsh(i,3)*384,hsh(i,4)*336,5,2);
+   for(let i=0;i<=7;i++)g.drawImage(treeSpr(i%3),i*53-22,0);
+   for(let i=0;i<4;i++){let x=55+i%2*142,y=90+Math.floor(i/2)*72,v=book.plot[i],k=v?fieldTick(v):0;R_(g,'#81563f',x,y,130,60);
+    for(let j=0;j<4;j++){R_(g,v?.water?'#855346':'#b67e52',x+5,y+j*13+5,120,10);if(v){let a=x+20+j*29;R_(g,'#418453',a,y+30-k*8,4,12+k*8);disc(g,'#aada65',a-3,y+29-k*8,6);if(k===3)sym11(g,'star',a,y+9,10,'#ffdb50',brownLine)}}}
+   if(skyBand()==='night')R_(g,'#15245154',0,0,384,336)
+  }
+  room.mem.forEach((c,i)=>{let a=D.chars[c].kind==='k'?'idle_down':'idle',s=charSpr(c,a,Math.floor(t/460)%D.chars[c].anims[a].length);g.drawImage(s.cv,93+96*i-s.cx/4,293-s.base/4,s.cv.width/4,s.cv.height/4)})
+ }
+ document.head.append(el('style','#pmFloors button{font-size:13px;padding:10px 3px;white-space:nowrap}.pm-grid button canvas{display:block;max-height:36px;margin:auto}#pmInfo{margin-top:6px}'));
+ const brownLine='#74443d';
+ boots.push(()=>{
+  book.decor??={};book.plot??={};book.fruit??=0;
+  let tabs=el('div',null,'tabs');tabs.id='pmFloors';roomCv.before(tabs);
+  ['１階','２階','庭・畑'].forEach((t,i)=>btn(t,()=>changeFloor(i),tabs,i===0?'on':''));btn('衣装・お話',()=>wardrobe(),tabs);
+  let info=el('div',null,'lab');info.id='pmInfo';roomCv.after(info);
+  let a=btn('家具を選ぶ',catalogue,$('memBtn').parentNode);a.id='annex';a.hidden=true;
+  pages.push(['限定家具',catalogue],['衣装と仲間',()=>wardrobe()],['星の菜園',garden]);
+  let draw=roomDraw;roomDraw=()=>floor?annexDraw():draw();
+  for(let type of ['pointerdown','pointerup','pointermove','pointercancel'])roomCv.addEventListener(type,e=>{
+   if(!floor)return;e.stopImmediatePropagation();let r=roomCv.getBoundingClientRect(),x=(e.clientX-r.left)*384/r.width,y=(e.clientY-r.top)*336/r.height;
+   if(type==='pointerdown'){if(floor===2)return garden();let a=Object.entries(book.decor).reverse().find(([i,[u,v]])=>Math.abs(x-u)<32&&y<=v+6&&y>=v-78);if(!a)return;activePiece=+a[0];touchAt=performance.now();dragPiece=[x-a[1][0],y-a[1][1],x,y];roomCv.setPointerCapture(e.pointerId)}
+   if(!dragPiece)return;
+   if(type==='pointermove')book.decor[activePiece]=[Math.max(32,Math.min(352,x-dragPiece[0])),Math.max(78,Math.min(324,y-dragPiece[1]))];
+   if(type==='pointerup'||type==='pointercancel'){let tap=Math.hypot(x-dragPiece[2],y-dragPiece[3])<8;dragPiece=null;save();
+    if(tap){sfx('pick');if(activePiece===3){book.clock=true;record('振り子時計の裏','「北、西、星。針を９時に重ねたら、星の地図をひらけ」');save();tip('時計の裏の暗号を探偵手帳に写したよ')}else tip(decor[activePiece][1]+'　✦　'+AREAS[decor[activePiece][0]].name)}}},true);
+  api.floor=changeFloor;api.dress=wardrobe;api.garden=garden;api.catalogue=catalogue;
+ });
+
+
  // EXTENSIONS
  return api
 })();
