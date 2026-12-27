@@ -411,6 +411,70 @@ window.Pocket=(()=>{
  });
 
 
+// 5. Weather and stage arrangements use the game's Web Audio instruments.
+ let shine=-5000,scene=0,breeze=0;
+ function light(g,x,y,r,alpha){
+  let z=g.createRadialGradient(x,y,1,x,y,r);z.addColorStop(0,'rgba(255,223,123,'+alpha+')');z.addColorStop(1,'rgba(255,176,63,0)');g.fillStyle=z;g.fillRect(x-r,y-r,r*2,r*2)
+ }
+ const climate=()=>[8,116].includes(AREA)?2:[24,62,111,112,119].includes(AREA)?4:AREA%6;
+ function weather(g,t){
+  const w=climate(),a=t*.001,win=t-shine,dim=w===4||w===3;
+  if(!book.quiet){
+   if(dim)R_(g,w===4?'#1a17465c':'#5d508528',0,0,VW,VH);
+   for(let y=Math.max(0,Math.floor(xcam[1]/TS));y<Math.min(MH,2+(xcam[1]+VH)/TS);y++)for(let x=Math.floor(xcam[0]/TS);x<Math.min(MW,1+(xcam[0]+VW)/TS);x++){
+    let j=x*TS-xcam[0],k=y*TS-xcam[1],s=Math.sin(a*2+y+x);
+    if(MAP[y][x]==='~'){
+     R_(g,'#dffcff9c',j+16+s*6,k+19,12+s*6,2);R_(g,'#e4ffff8c',j+27-s*5,k+30,8,2);
+     if(y>0&&MAP[y-1][x]!=='~'){g.globalAlpha=.18;g.save();g.translate(0,k*2);g.scale(1,-1);g.drawImage(mapCv,x*48,(y-1)*48,48,48,j,k-19,48,19);g.restore();g.globalAlpha=1}
+    }else if(MAP[y][x]===','||MAP[y][x]==='#'&&AREA!==2&&AREA!==4){
+     for(let b=0;b<4;b++)R_(g,b%2?'#b2de75':'#5aaf68',j+8+6*b+Math.round(s*2),k+20+b%2*5,5,2)
+    }
+   }
+   for(let i=0;i<30;i++){
+    let x=(hsh(i,AREA,2)*500+a*(w===1?36:9)+8*Math.cos(a+i))%500-50,y=(hsh(i,AREA,3)*550+a*[17,215,24,7,4,20][w])%550-32;
+    if(w===1)R_(g,'#c3dcfb96',x,y,1,10);
+    if(w===2)R_(g,'#fffdfbdb',x,y,i%2+2,i%2+2);
+    if(w===3&&i<8){g.fillStyle='#fff5f01a';g.fillRect(x-140,y,300,17)}
+    if(w===4){g.globalAlpha=.55+.45*Math.sin(2*a+i);light(g,x,y,9,.55);R_(g,'#fff7a3',x,y,2,2);g.globalAlpha=1}
+    if(w===0||w===5){R_(g,w===0?'#ffbecc':'#efae64',x,y,5,3);R_(g,w===0?'#fff1ef':'#ffd686',x+2,y-2,2,2)}
+   }
+   for(let o of OBJ)if(o.id==='pmLock'||o.id==='gate'||o.id.startsWith('chest')){
+    let x=o.x*48-xcam[0]+24,y=o.y*48-xcam[1]+20;
+    if(y<-50||y>540)continue;
+    if(o.id==='gate')for(let d of [-52,98]){
+     R_(g,'#623c38',x+d-3,y+24,6,18);R_(g,'#ff9a41',x+d-5,y+12,10,13);R_(g,'#fff4ae',x+d-2,y+10+3*Math.sin(a*8),4,12);light(g,x+d,y+15,46+Math.sin(a*7)*5,.55)
+    }else light(g,x,y,40+4*Math.sin(a*4),.28)
+   }
+  }
+  if(win>=0&&win<1800&&scene===AREA){
+   let f=win/1800,x=leader().x-xcam[0],y=leader().y-xcam[1]-24;light(g,x,y,115,.6*(1-f));
+   for(let i=0;i<18;i++){g.globalAlpha=1-f;sym11(g,'star',x+Math.sin(i*8)*110*f,y+Math.cos(i*8)*90*f-86*f,6-i%4,i%2?'#fff8ba':'#ffd46e','#a87539')}
+   g.globalAlpha=1
+  }
+ }
+ layers.push(weather);
+ boots.push(()=>{
+  let effect=sfx,anim=animChars,base=bgmTick;
+  sfx=k=>{if(k==='gate'||k==='ok'){shine=performance.now();scene=AREA}effect(k)};
+  animChars=dt=>{anim(dt);let u=performance.now()-shine;if(u<1080&&scene===AREA&&!fly&&!book.quiet)for(let c of order){let o=P(c),a=D.chars[c].anims.joy;if(a&&!o.moving){o.an='joy';o.fi=Math.floor(u/185)%a.length}}};
+  bgmTick=()=>{
+   if(!bgmOn||!ac)return;if(bgmNext<ac.currentTime-.4)bgmNext=ac.currentTime+.04;
+   if(mode!=='explore'||AREA===1)return base();
+   let m=modeOfArea(AREA),minor=m==='cases'||m==='nazo',step=.29+AREA%7*.017,root=196*Math.pow(2,(AREA%8)/12);
+   while(bgmNext<ac.currentTime+.35){
+    let beat=bgmStep%64,bar=beat>>4,offset=(minor?[0,-2,-5,-7]:[0,5,-3,-5])[bar];
+    let chord=[0,minor&&(bar===0||bar===2)?3:4,7].map(k=>root*Math.pow(2,(k+offset)/12));
+    if(beat%16===0)mbPad(chord,bgmNext,step*16);
+    if(beat%4===0||beat%2===0&&hsh(beat,AREA,13)>.42){let j=Math.floor(hsh(AREA,beat%32,3)*3);mbNote(chord[j]*(beat%8===6?1:2),bgmNext)}
+    bgmStep++;bgmNext+=step
+   }
+  };
+  pages.push(['光・天候の切替',()=>{book.quiet=!book.quiet;save();tip(book.quiet?'演出をひかえめにしました':'演出をオンにしました')}]);
+  // Keep the full playfield visible beneath the controls on compact phones.
+  document.head.append(el('style','#modeRow button{white-space:nowrap;font-size:12px;padding:8px 9px}#modeRow{gap:4px}#dlg{z-index:6;max-height:93%;overflow:auto}#titleScr .tnote{color:#c0b4ec}.pm-body .pm-row{align-items:stretch}'));
+ });
+
+
  // EXTENSIONS
  return api
 })();
