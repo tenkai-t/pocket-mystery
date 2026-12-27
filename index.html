@@ -124,12 +124,11 @@ canvas{image-rendering:pixelated;max-width:100%}
 <div class="drow"><button id="picClose">とじる</button></div></div>
 <div class="w">
 <h1>ポケットミステリー</h1>
-<div class="tabs" id="mtabs"><button data-m="room" class="on">マイルーム</button><button data-m="dress">きせかえ</button><button data-m="explore">たんけん</button></div>
+<div class="tabs" id="mtabs"><button data-m="room" class="on">マイルーム</button><button data-m="explore">たんけん</button></div>
 <div id="pg1" hidden>
 <div class="tabs" id="ctabs"></div>
 <div class="slots" id="atabs" style="margin:0 0 8px"></div>
 <div class="stage"><div><canvas id="big"></canvas></div><div><canvas id="small"></canvas><div class="lab">ちいさい表示</div></div></div>
-<div class="slots" id="stabs"></div><div class="grid" id="igrid"></div>
 
 </div>
 <div id="pg2">
@@ -169,6 +168,7 @@ const st={get(k){try{return localStorage.getItem(SK(k))}catch(e){return mem[SK(k
 function load(){try{return JSON.parse(st.get('mv_dress1')||'{}')}catch(e){return{}}}
 let S=load();S.cur=S.cur||{};S.slots=S.slots||{};
 function persist(){st.set('mv_dress1',JSON.stringify(S))}
+S.cur={};S.slots={};persist();
 
 function rot(cells,tx,ty){const xs=cells.map(a=>a[0]),ys=cells.map(a=>a[1]);const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
  return cells.map(([x,y,k])=>[Math.round(tx-(y-cy)),Math.round(ty+(x-cx)),k])}
@@ -227,9 +227,7 @@ function shiraSpr(an,idx){const fr=SHIRA[an]||SHIRA.idle;const im=shiraImg(fr[id
  else if(im.complete&&im.naturalWidth){bob=(an.indexOf('idle')===0)?[0,-2,-3,-2,0,0][idx%6]:0;
   const h=(an==='joy'||an==='special'||an==='walk'||an==='walk_up')?200:176;
   const w=im.naturalWidth*h/im.naturalHeight;x.drawImage(im,112-w/2,246-h+bob,w,h);
-  const e=S.cur.shiratuki||{},DY={neck:-18,face:-16,head:-16};
-  for(const sl of['neck','face','head']){const id=e[sl];if(!id)continue;const cells=D.chars.witch.items[id];if(!cells)continue;
-   for(const q of cells){x.fillStyle=D.pal[q[2]];x.fillRect((q[0]*2+8)*2,(q[1]*2+28)*2+DY[sl]+bob,4,4)}}}
+}
  return{cv,base:246,cx:112}}
 function compose(c,e,a,f){const d=D.chars[c],AA=d.anims[a],fr=AA[f%AA.length],ox=d.ox!==undefined?d.ox:OX,oy=d.oy!==undefined?d.oy:OY,Wc=d.w||W,H=d.h+oy+1,G=Array.from({length:H},()=>Array(Wc).fill(null));
  fr.r.forEach((row,y)=>[...row].forEach((k,x)=>{if(k!=='.')G[y+oy][x+ox]=D.pal[k.charCodeAt(0)-48]}));
@@ -256,16 +254,6 @@ function thumb(c,id){const cells=D.chars[c].items[id];const xs=cells.map(a=>a[0]
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){if(G[j][i]){x.fillStyle=G[j][i];x.fillRect(i*sc,j*sc,sc,sc)}}return cv}
 function ui(){const ct=document.getElementById('ctabs');ct.innerHTML='';for(const c in NAMES){if(c==='shiratuki'&&!shiraUnlocked())continue;const b=document.createElement('button');b.textContent=NAMES[c];if(c===ch)b.className='on';b.onclick=()=>{ch=c;if(!animList(c).some(x=>x[0]===an))an='idle';fi=0;ui()};ct.appendChild(b)}
  const at=document.getElementById('atabs');at.innerHTML='';for(const[a,n]of animList(ch)){const b=document.createElement('button');b.textContent=n;if(a===an)b.className='on';b.onclick=()=>{an=a;fi=0;ui()};at.appendChild(b)}
- const st=document.getElementById('stabs');st.innerHTML='';for(const[sl,nm]of SLOTS){const b=document.createElement('button');b.textContent=nm;if(sl===slot)b.className='on';b.onclick=()=>{slot=sl;ui()};st.appendChild(b)}
- const ig=document.getElementById('igrid');ig.innerHTML='';const cur=S.cur[ch]||{};
- const none=document.createElement('button');none.textContent='はずす';if(!cur[slot])none.className='on';
- none.onclick=()=>{S.cur[ch]=S.cur[ch]||{};delete S.cur[ch][slot];persist();ui()};ig.appendChild(none);
- for(const it of D.items.filter(i=>i.slot===slot)){const b=document.createElement('button');
-  b.appendChild(thumb(ch==='shiratuki'?'witch':ch,it.id));
-  const sp=document.createElement('span');sp.textContent=it.name;b.appendChild(sp);
-  if(cur[slot]===it.id)b.className='on';
-  b.onclick=()=>{S.cur[ch]=S.cur[ch]||{};if(S.cur[ch][slot]===it.id)delete S.cur[ch][slot];else S.cur[ch][slot]=it.id;persist();ui()};
-  ig.appendChild(b)}
  if(mode==='dress')loop()}
 const big=document.getElementById('big'),small=document.getElementById('small');
 /* ===== マイルーム ===== */
