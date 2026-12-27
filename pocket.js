@@ -316,6 +316,58 @@ window.Pocket=(()=>{
 確率の扉|当たり１つ、はずれ２つ。扉を１つ選んだ。|正解を知る案内人は必ず別のはずれを１つ開け、必ず変更を勧める。|必ず変更する作戦の当たる確率は？|2/3|1/3|最初にはずれを選んだときに変更で勝てる。`.replace('2/3|1/3','３分の２|３分の１/２分の１'));
 
 
+// 3. Field skills and two-character shortcuts
+ const combos=[['kohaku','onsen','氷の階段','水を凍らせ、川岸をつないだ。'],['astra','kiyomebi','熱風','風にのせた炎で氷壁がとけた。'],['miko','puppet','影絵','光と影を重ね、壁に通路が現れた。'],['witch','neko','空の追跡','上空から甘い香りのする道を発見。'],['maid','rake','遺跡の復元','歯車の砂を払い、跳ね橋を修理した。']];
+ const talents=['ひらめき','空から観察','機械の修理','足跡を追う','隠し文字','凍結','解凍','石碑の掃除','影渡り','水位調整','風おこし','星の道'];
+ function pair(n=AREA){return combos[n%5]}
+ function channel(n=AREA){return n%2?5:14}
+ function nextObj(){return OBJ.find(o=>o.id==='pmA'&&!EX.f[flag('a')]||o.id==='pmB'&&!EX.f[flag('b')])||OBJ.find(o=>o.id==='pmLock')||OBJ.filter(objOn).find(o=>o.id!=='gate')}
+ function skills(){
+  view('仲間の特技',close);let q=quests[AREA];
+  let a=put(null,'pm-row');
+  for(const c of order){let b=btn(NAMES2[c],()=>cast(c),a);b.prepend(charIcon(c));b.append(el('div',talents[ALL7.indexOf(c)]))}
+  put('リーダーを切り替えて使います。編成は「へんせい」から。','pm-caption');
+  if(q)put('この場所の近道　✦ '+pair()[2]+'\n'+pair()[3].split('、')[0]+'…','pm-card');
+  for(const p of combos){
+   const [c,d,t]=p,ready=order.includes(c)&&order.includes(d);
+   btn(t+'　'+NAMES2[c]+' ＋ '+NAMES2[d]+(ready?'':'　編成'),()=>{
+    if(!ready){let rest=order.filter(v=>v!==c&&v!==d);order=[rest[0],c,d];EX.order=order.slice();saveEx();renderLeaders();resetToParty();skills();return}
+    if(q&&p===pair()){bridge(p);return}
+    if(!q){tip('追加ステージで連携が使えるよ');return}
+    tip('この場所では「'+pair()[2]+'」が使えます')
+   },body,ready?'sel':'')
+  }
+ }
+ function resetToParty(){let L=leader();for(let c of order.slice(1)){P(c).x=L.x;P(c).y=L.y}}
+ function bridge(p){
+  if(!EX.f[flag('skill')]){for(let c of p.slice(0,2))addStat(c,'b',2);EX.f[flag('skill')]=true;saveEx()}
+  MAP[8][channel()]='=';mapCv=null;close();sfx('freeze');say([p[2]+'！　'+p[3],channel()===5?'西側に近道ができたよ。':'東側に近道ができたよ。'])
+ }
+ let tracking=0;
+ function cast(c){
+  close();setLeader(c);let q=quests[AREA],o=nextObj();
+  if(c==='ribbon')return say([hintText(),q&&EX.f[flag('a')]?q.a:'手帳で手がかりを見比べてね。']);
+  if(c==='witch')return mapPage();
+  if(c==='neko'||c==='shiratuki'){tracking=performance.now()+18000;tip('次の印まで道しるべが輝くよ');return}
+  if(!q)return interact();
+  if(['rake','miko'].includes(c)){let k=c==='rake'?'a':'b';return investigate(OBJ[k==='a'?0:1])}
+  if(c==='puppet'){let l=leader(),y=l.y<8*48?9:7,X=10*48+24;l.x=X;l.y=y*48+30;trail=[[l.x,l.y]];resetToParty();sfx('fly');return}
+  if(pair().includes(c)&&order.includes(pair()[0])&&order.includes(pair()[1]))return bridge(pair());
+  if(c==='maid'&&o.id==='pmLock')return investigate(o);
+  let k={kohaku:'水が凍った',astra:'氷がとけた',onsen:'水位が下がった',kiyomebi:'霧が晴れた',maid:'橋が直った'}[c];
+  if(k){let x=channel();MAP[8][x]='=';mapCv=null;sfx('freeze');tip(k+'！ 今だけ近道が使えるよ')}
+ }
+ layers.push((g,t)=>{if(t<tracking){let o=nextObj();if(!o)return;let p=leader();for(let i=1;i<11;i++){let u=((i+t/480)%11)/11;sym11(g,'star',p.x+(o.x*TS+24-p.x)*u-xcam[0],p.y+(o.y*TS+24-p.y)*u-xcam[1],5,'#fff3a1','#a2613d')}}});
+ boots.push(()=>{
+  api.skills=skills;
+  for(const n in quests){let old=AREAS[n].build;AREAS[n].build=()=>{let grid=old();if(EX.f[flag('skill',n)])grid[8][channel(n)]='=';return grid}}
+  if(quests[AREA])MAP=AREAS[AREA].build();
+  pages.unshift(['新章から遊ぶ',()=>{view('新章の入口');put('これまでの冒険を残したまま、各章の最初の謎から遊べます。');for(let m of Object.values(MODES)){let n=m.areas.find(id=>quests[id]);if(n)btn(m.label+'　'+AREAS[n].name,()=>{close();doStageJump(n)})}}]);
+  let prev=renderStageSel;renderStageSel=()=>{prev();let m=MODES[stgMode],n=m.areas.find(id=>quests[id]);if(n){let b=$('stgList').querySelectorAll('.stgB')[m.areas.indexOf(n)];if(b.disabled&&AREA!==n){b.disabled=false;b.querySelector('small').textContent='新章の入口'}}};
+  document.head.append(el('style','.pm-row button canvas{display:block;margin:auto;width:44px;height:48px;object-fit:contain}.pm-row button div{font-size:11px}'));
+ })
+
+
  // EXTENSIONS
  return api
 })();

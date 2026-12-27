@@ -1,4 +1,4 @@
-const PM_VER='pm-v92';
+const PM_VER='pm-v93';
 const assets=['./index.html','./pocket.js','./icon-192.png','./icon-180.png','./icon-512.png','./manifest.json'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(PM_VER);
