@@ -378,7 +378,7 @@ window.Pocket=(()=>{
  function skills(){
   view('仲間の特技',close);let q=quests[AREA];
   let a=put(null,'pm-row');
-  for(const c of order){let b=btn(NAMES2[c],()=>cast(c),a);b.prepend(charIcon(c));b.append(el('div',talents[ALL7.indexOf(c)]))}
+  for(const c of order){let b=btn(NAMES2[c],()=>cast(c),a);b.prepend(charIcon(c));b.append(el('div',Cast.guests[c]?.talent||talents[ALL7.indexOf(c)]))}
   put('リーダーを切り替えて使います。編成は「へんせい」から。','pm-caption');
   if(q)put('この場所の近道　✦ '+pair()[2]+'\n'+pair()[3].split('、')[0]+'…','pm-card');
   for(const p of combos){
@@ -402,15 +402,28 @@ window.Pocket=(()=>{
  let tracking=0;
  function cast(c){
   close();setLeader(c);perform(c);let q=quests[AREA],o=nextObj();
+  if(c==='shion')return say(['星の導き　✦ '+hintText()]);
+  if(c==='riku'){
+   if(!q||!o||gateOpen())return say([hintText()]);
+   const dx=o.x-Math.floor(leader().x/TS),dy=o.y-Math.floor(leader().y/TS);
+   const distance=[dy<0?'北に '+-dy:dy>0?'南に '+dy:'',dx<0?'西に '+-dx:dx>0?'東に '+dx:''].filter(Boolean);
+   return say([distance.length?'音が返ってきたよ。ここから '+distance.join(' マス、')+' マスのところだ。':'音が真下から聞こえるよ！',hintText()])
+  }
+  if(c==='kaede'){
+   const clues=q?['a','b'].filter(k=>EX.f[flag(k)]).map(k=>'しおり '+k.toUpperCase()+'　'+q[k]):[];
+   return say([...clues,hintText()])
+  }
+  if(c==='kanata'&&!q)return say(['ランタンで照らしてみよう。',hintText()]);
+  if((c==='belle'||c==='rei')&&!q)return say(['この特技は新章の川で使えるよ。',hintText()]);
   if(c==='ribbon')return say([hintText(),q&&EX.f[flag('a')]?q.a:'手帳で手がかりを見比べてね。']);
   if(c==='witch')return mapPage();
-  if(c==='neko'||c==='shiratuki'){tracking=performance.now()+18000;tip('次の印まで道しるべが輝くよ');return}
+  if(c==='neko'||c==='shiratuki'||c==='kanata'){tracking=performance.now()+18000;tip('次の印まで道しるべが輝くよ');return}
   if(!q)return interact();
   if(['rake','miko'].includes(c)){let k=c==='rake'?'a':'b';return investigate(OBJ[k==='a'?0:1])}
-  if(c==='puppet'){let l=leader(),y=l.y<8*48?9:7,X=10*48+24;l.x=X;l.y=y*48+30;trail=[[l.x,l.y]];resetToParty();sfx('fly');return}
+  if(c==='puppet'||c==='belle'){let l=leader(),y=l.y<8*48?9:7,X=10*48+24;l.x=X;l.y=y*48+30;trail=[[l.x,l.y]];resetToParty();sfx('fly');return}
   if(pair().includes(c)&&order.includes(pair()[0])&&order.includes(pair()[1]))return bridge(pair());
   if(c==='maid'&&o.id==='pmLock')return investigate(o);
-  let k={kohaku:'水が凍った',astra:'氷がとけた',onsen:'水位が下がった',kiyomebi:'霧が晴れた',maid:'橋が直った'}[c];
+  let k={kohaku:'水が凍った',astra:'氷がとけた',onsen:'水位が下がった',kiyomebi:'霧が晴れた',maid:'橋が直った',rei:'風の刃で道が開いた'}[c];
   if(k){let x=channel();MAP[8][x]='=';mapCv=null;sfx('freeze');tip(k+'！ 今だけ近道が使えるよ')}
  }
  layers.push((g,t)=>{if(t<tracking){let o=nextObj();if(!o)return;let p=leader();for(let i=1;i<11;i++){let u=((i+t/480)%11)/11;sym11(g,'star',p.x+(o.x*TS+24-p.x)*u-xcam[0],p.y+(o.y*TS+24-p.y)*u-xcam[1],5,'#fff3a1','#a2613d')}}});
@@ -600,12 +613,13 @@ window.Pocket=(()=>{
  function wardrobe(c=room.mem[0]){
   view('衣装と仲間');let s=el('select');body.append(s);
   for(const id of ALL7.filter(k=>k!=='shiratuki'||shiraUnlocked()))s.add(new Option(NAMES2[id],id,false,c===id));s.onchange=()=>wardrobe(s.value);
-  let i=ALL7.indexOf(c),bday=String(i+1).padStart(2,'0')+'-'+String((i*7)%26+1).padStart(2,'0'),gift=dayKey().endsWith(bday);
+  let i=ALL7.indexOf(c),guest=Cast.guests[c],bday=guest?.birthday||String(i+1).padStart(2,'0')+'-'+String((i*7)%26+1).padStart(2,'0'),gift=dayKey().endsWith(bday);
   let card=put(null,'pm-card');card.append(charIcon(c));put('きずな '+EX.stats[c].b+'　誕生日 '+bday.replace('-','月')+'日','line',card);
+  if(guest)put('✦ '+guest.talent+'　'+guest.effect,'line',card);
   if(gift)btn('誕生日を祝う',()=>{if(book.partyDay?.[c]===dayKey())return tip('今日はお祝い済み！');(book.partyDay??={})[c]=dayKey();book.fruit+=3;save();sfx('gate');tip('お礼に星の実を３個もらったよ')});
   btn(NAMES2[c]+'の動きを見る',()=>showMotion(c),body,'sel');
   let h=btn('星の実を贈る　× '+book.fruit,()=>{book.fruit--;addStat(c,'b',3);saveEx();save();wardrobe(c);sfx('ok')});h.disabled=!book.fruit;
-  btn('一緒にお話しする',()=>{let c2=room.mem.find(k=>k!==c)||'ribbon',t=NAMES2[c]+'「'+['あの石板、何かの地図みたい。','雲の上に小さな島が見えたよ。','時計の針を直してみたいな。','甘い匂いがする…おやつかな？','星の道を照らしてあげる。','雪のお城を作ろうよ。','炎の色が変わったよ！','砂を払うと何か読めそう。','影がもうひとつあるよ。','水の音、聞こえる？','風の向きが変わったね。','十三番目の星を見たことがある？'][i]+'」';
+  btn('一緒にお話しする',()=>{let c2=room.mem.find(k=>k!==c)||'ribbon',t=NAMES2[c]+'「'+(guest?.line||['あの石板、何かの地図みたい。','雲の上に小さな島が見えたよ。','時計の針を直してみたいな。','甘い匂いがする…おやつかな？','星の道を照らしてあげる。','雪のお城を作ろうよ。','炎の色が変わったよ！','砂を払うと何か読めそう。','影がもうひとつあるよ。','水の音、聞こえる？','風の向きが変わったね。','十三番目の星を見たことがある？'][i])+'」';
    let line=t+'\n'+NAMES2[c2]+'「'+(EX.stats[c].b>=15?'今度はふたりで秘密の場所へ行こうね。':'次の探検も一緒に行こう！')+'」';if(EX.stats[c].b>=15)record(NAMES2[c]+'の約束',line);log(line);put(line,'pm-card',card)});
   if(!D.chars[c].items?.wizard)return put('この仲間は専用の衣装で冒険します。');
   let grid=put(null,'pm-grid');for(let [j,it] of D.items.entries()){

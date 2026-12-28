@@ -18,13 +18,23 @@ async function run(){
   const before=await state();
   if(old){
    assert.deepEqual(before,['glasses','引継ぎテスト',1,JSON.parse(old.mv_room2).mem,JSON.parse(old.mv_explore1).order]);
-   console.log('PASS v101 equipped item, memo, bonus, room and party')
+   console.log('PASS old save equipped item, memo, bonus, room and party')
   }
   await page.locator('#startBtn').tap();
   const dialog=page.locator('#handbook');
   const tap=t=>dialog.getByText(t,{exact:true}).tap();
   await page.locator('.pm-menu button').first().tap();await tap('衣装と仲間');
-  assert.equal(await dialog.locator('select option').count(),11);
+  assert.equal(await dialog.locator('select option').count(),17);
+  const guests=await page.evaluate(()=>Object.entries(Cast.guests));
+  assert.equal(guests.length,6);
+  for(const [id,info] of guests){
+   await dialog.locator('select').selectOption(id);
+   await tap('一緒にお話しする');
+   const text=await dialog.innerText();
+   assert.ok(text.includes(info.line)&&text.includes(info.talent)&&!text.includes('undefined'));
+   assert.match(text,/誕生日 (0[1-9]|1[012])月[0-3]\d日/);
+   await tap(info.name+'の動きを見る');await tap('特技');await tap('‹ 戻る')
+  }
   await dialog.locator('select').selectOption('kohaku');
   await tap('こゆきの動きを見る');await tap('喜ぶ');await tap('一時停止');await tap('再生');
   assert.equal(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth),true);
@@ -66,7 +76,7 @@ async function run(){
    return [ALL7.length,poses,n,items]
   });
   console.log('Roster, actions, frames, accessories',result);
-  assert.deepEqual(result,[12,108,840,63]);
+  assert.deepEqual(result,[18,162,1260,63]);
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller,undefined,{timeout:55000});
   await context.setOffline(true);await page.reload({timeout:40000});
   await page.evaluate(()=>Cast.atlas.decode());
@@ -75,6 +85,42 @@ async function run(){
   await page.locator('.pm-menu button').first().tap();await tap('衣装と仲間');
   await dialog.locator('select').selectOption('kiyomebi');
   await tap('きよめびの動きを見る');await tap('横歩き');
+  await tap('閉じる');
+  for(const group of [guests.slice(0,3),guests.slice(3)]){
+   const ids=group.map(([id])=>id);
+   await page.locator('[data-m=room]').tap();
+   await page.locator('#memBtn').tap();
+   for(const id of ids){
+    await page.locator('#memGrid .on').first().tap();
+    await page.locator('#memGrid [data-c="'+id+'"]').tap()
+   }
+   await page.locator('#memClose').tap();
+   await page.locator('[data-m=explore]').tap();
+   await page.evaluate(()=>doStageJump(21));
+   if(!await page.locator('#pty').isVisible())await page.locator('#pbtn').tap();
+   for(const [i,[,info]] of group.entries()){
+    await page.locator('#pty .on').nth(i).tap();
+    await page.locator('#pty button').filter({hasText:info.name}).tap()
+   }
+   assert.deepEqual(await page.evaluate(()=>EX.order),ids);
+   for(const [id,info] of group){
+    await page.evaluate(()=>doStageJump(21));
+    await page.locator('.pm-menu button').last().tap();
+    await dialog.locator('button').filter({hasText:info.talent}).tap();
+    assert.equal(await page.evaluate(()=>leader().c),id);
+    assert.ok(await page.evaluate(()=>canStand(leader().x,leader().y)));
+    if(id==='belle')assert.equal(await page.evaluate(()=>Math.floor(leader().y/TS)),7);
+    if(id==='rei')assert.equal(await page.evaluate(()=>MAP[8][5]),'=');
+    if(id==='riku')assert.match(await page.locator('#dlg').innerText(),/音が/)
+   }
+   const party=await page.evaluate(()=>order.slice());
+   await page.reload({timeout:40000});
+   await page.evaluate(()=>Cast.atlas.decode());
+   assert.deepEqual(await page.evaluate(()=>room.mem),ids);
+   assert.deepEqual(await page.evaluate(()=>EX.order),party);
+   await page.locator('#startBtn').tap()
+  }
+  console.log('PASS six guest conversations, skills, parties and offline room saves');
   assert.deepEqual(errors,[]);
   console.log('PASS offline, animation controls and reload')
  }finally{await browser.close()}

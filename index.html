@@ -62,9 +62,18 @@ canvas{image-rendering:pixelated;max-width:100%}
 #memScr[hidden]{display:none}
 #memScr .stgT{font-size:19px;font-weight:700;letter-spacing:.1em;margin-bottom:10px}
 #memGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:360px;margin-top:10px}
+@media(min-height:440px){
+ #memGrid{overflow-y:auto;min-height:0;overscroll-behavior:contain;padding:2px}
+ #memScr>:not(#memGrid){flex:none}
+}
 .memB{font:inherit;font-size:13px;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:2px}
 .memB.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .memB .cic{height:52px}
+@media(max-height:755px){
+ #memGrid{gap:5px}
+ .memB{padding:5px 2px}
+ .memB .cic{height:43px}
+}
 #memScr .tnote{color:#cfc4f5;font-size:12px}
 #drawScr{position:fixed;inset:0;z-index:130;background:radial-gradient(120% 90% at 50% 0%,#352a6e 0%,#241d4d 55%,#171238 100%);color:#f4ecff;display:flex;flex-direction:column;align-items:center;padding:20px 14px;overflow-y:auto}
 #drawScr[hidden]{display:none}
@@ -171,6 +180,9 @@ const st={get(k){try{return localStorage.getItem(SK(k))}catch(e){return mem[SK(k
 function load(){try{return JSON.parse(st.get('mv_dress1')||'{}')}catch(e){return{}}}
 let S=load();S.cur=S.cur||{};S.slots=S.slots||{};
 function persist(){st.set('mv_dress1',JSON.stringify(S))}
+// Preserve the original roster order for existing birthdays and story scenes.
+for(const [id,info] of Object.entries(Cast.guests))NAMES[id]=info.name;
+const NAMES2=NAMES, ALL7=Object.keys(NAMES);
 Cast.install(D.chars);
 function shiraUnlocked(){try{if(localStorage.getItem('pm_shiratuki')==='1'){localStorage.setItem('pm_shiratuki_s'+SLOT,'1');localStorage.removeItem('pm_shiratuki')}return localStorage.getItem('pm_shiratuki_s'+SLOT)==='1'}catch(e){return false}}
 function loop(){
@@ -282,7 +294,7 @@ function loadRoom(){try{const r=JSON.parse(st.get('mv_room2')||'null');if(r&&r.i
    if(bad(it.x,it.y)){let done=false;for(let yy=0;yy<=WGR-p.h&&!done;yy++)for(let xx=0;xx<=GC-p.w&&!done;xx++)if(!bad(xx,yy)){it.x=xx;it.y=yy;done=true}}}
   for(const it of r.items){if(it.z==='w')continue;const p=fp(it);const bad=(x,y)=>{if(x<0||y<0||x+p.w>GC||y+p.h>GR)return true;const rc={x,y,w:p.w,h:p.h};return r.items.some(o=>o!==it&&o.z!=='w'&&!!FUR[o.t].rug===!!FUR[it.t].rug&&overlaps(rc,{x:o.x,y:o.y,...fp(o)}))};
    if(bad(it.x,it.y)){let done=false;for(let yy=0;yy<=GR-p.h&&!done;yy++)for(let xx=0;xx<=GC-p.w&&!done;xx++)if(!bad(xx,yy)){it.x=xx;it.y=yy;done=true}if(!done){it.x=Math.max(0,Math.min(it.x,GC-p.w));it.y=Math.max(0,Math.min(it.y,GR-p.h))}}}
-  if(!Array.isArray(r.mem))r.mem=['witch','kohaku','astra'];r.mem=r.mem.filter((c,i,a)=>['ribbon','witch','maid','neko','miko','kohaku','astra','rake','puppet','onsen','kiyomebi','shiratuki'].indexOf(c)>=0&&(c!=='shiratuki'||shiraUnlocked())&&a.indexOf(c)===i).slice(0,3);if(!r.mem.length)r.mem=['witch','kohaku','astra'];return r}}}catch(e){}return defaultRoom()}
+  if(!Array.isArray(r.mem))r.mem=['witch','kohaku','astra'];r.mem=r.mem.filter((c,i,a)=>ALL7.indexOf(c)>=0&&(c!=='shiratuki'||shiraUnlocked())&&a.indexOf(c)===i).slice(0,3);if(!r.mem.length)r.mem=['witch','kohaku','astra'];return r}}}catch(e){}return defaultRoom()}
 function defaultRoom(){return{n:12,v:2,mem:['witch','kohaku','astra'],items:[{id:'i1',t:'tansu',x:10,y:0,r:0},{id:'i2',t:'sofa',x:2,y:7,r:0},{id:'i3',t:'scope',x:27,y:0,r:0},{id:'i4',t:'wagon',x:24,y:7,r:0},{id:'i5',t:'phouse',x:23,y:11,r:0},{id:'i6',t:'gaku',x:0,y:2,r:0,z:'w'},{id:'i7',t:'tokei',x:24,y:2,r:0,z:'w'},{id:'i8',t:'bed',x:16,y:0,r:0},{id:'i9',t:'gramo',x:6,y:1,r:0},{id:'i10',t:'dresser',x:12,y:11,r:0},{id:'i11',t:'chair',x:23,y:1,r:0},{id:'i12',t:'pot',x:0,y:12,r:0}]}}
 let room=loadRoom(),sel=null,raf=null,lastT=0,drag=null,toastT=0,toastMsg='';
 for(const it of room.items)if(it.t==='photo'&&photos[it.pid]&&!photos[it.pid].o)photos[it.pid].o=it.o;
@@ -319,7 +331,7 @@ function bfs(b,sx,sy,goals){const key=(x,y)=>y*GC+x;const prev=new Map([[key(sx,
  while(q.length){const[x,y]=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=GC||ny>=GR||b[ny][nx]||prev.has(key(nx,ny)))continue;prev.set(key(nx,ny),[x,y]);
   if(gs.has(key(nx,ny))){const p=[[nx,ny]];let c=[x,y];while(c&&!(c[0]===sx&&c[1]===sy)){p.push(c);c=prev.get(key(c[0],c[1]))}return p.reverse()}q.push([nx,ny])}}return null}
 const cellC=(cx,cy)=>[cx*GU+6,FY0+cy*GU+10];
-const chars=['ribbon','witch','maid','neko','miko','kohaku','astra','rake','puppet','onsen','kiyomebi','shiratuki'].map((c,i)=>({c,x:0,y:0,face:1,state:'idle',t:1500+i*600,path:[],after:'idle',anim:'idle',fi:0,ft:0,bed:null,init:false,spots:null}));
+const chars=ALL7.map((c,i)=>({c,x:0,y:0,face:1,state:'idle',t:1500+i*600,path:[],after:'idle',anim:'idle',fi:0,ft:0,bed:null,init:false,spots:null}));
 function freeCells(b){const r=[];for(let y=0;y<GR;y++)for(let x=0;x<GC;x++)if(!b[y][x])r.push([x,y]);return r}
 function setAnim(o,a){if(o.anim!==a){o.anim=a;o.fi=0;o.ft=0}}
 function curCell(o){return[Math.max(0,Math.min(GC-1,Math.floor(o.x/GU))),Math.max(0,Math.min(GR-1,Math.floor((o.y-FY0)/GU)))]}
@@ -454,10 +466,9 @@ function setMode(m){mode=m;document.getElementById('pg1').hidden=m!=='dress';doc
  clearTimeout(timer);cancelAnimationFrame(raf);cancelAnimationFrame(exRaf);dir.x=0;dir.y=0;if(typeof stick!=='undefined')stick.a=false;if(m==='dress'){fi=0;ui()}else if(m==='room'){lastT=0;roomUi();window.scrollTo(0,0);raf=requestAnimationFrame(roomLoop)}else{exLast=0;renderLeaders();renderDlg();exRaf=requestAnimationFrame(exLoop)}}
 /* ===== たんけん ===== */
 const TS=48,HT=24,FT=30,FB=11,FHt=8,TSTEP=5,FOL=5,MW=20,MH=18,VW=384,VH=480,PCOL={pink:'#ff8a95',yellow:'#ffe066',blue:'#5fa8f0'},PNAME={pink:'あけぼののかけら',yellow:'ひるのかけら',blue:'よるのかけら'};
-const NAMES2={ribbon:'モモ',witch:'ルナ',maid:'リゼ',neko:'つむぎ',miko:'ちはや',kohaku:'こゆき',astra:'ひばね',rake:'そういち',puppet:'よい',onsen:'ゆのすけ',kiyomebi:'きよめび',shiratuki:'こはく'};
-const ALL7=['ribbon','witch','maid','neko','miko','kohaku','astra','rake','puppet','onsen','kiyomebi','shiratuki'];
 const ABIL={ribbon:['read','hint'],witch:['read','fly'],maid:['read','fix'],neko:['read','sniff'],miko:['read','light'],kohaku:['sniff','ice'],astra:['fly','fire'],rake:['read','clean'],puppet:['read','shadow'],onsen:['read','water'],kiyomebi:['read','wind'],shiratuki:['read','light']};
 const ABNAME={read:'よむ',sniff:'かぐ',fly:'とぶ',hint:'ひらめき',fix:'なおす',light:'ひかり',ice:'こおり',fire:'ほのお',clean:'きよめる',shadow:'かげ',water:'みず',wind:'かぜ'};
+for(const [id,info] of Object.entries(Cast.guests))ABIL[id]=['read',info.ability];
 const can=(c,a)=>ABIL[c].includes(a);
 const flyLine=(c,back)=>c==='witch'?(back?'ほうきに みんなを 乗せた。もどる?':'ほうきに みんなを 乗せて、ふわりと とびたった!'):(back?'みんなを つばさで つつんだ。もどる?':'みんなを つばさで つつんで、ふわりと とびたった!');
 const MODES={kids:{label:'小学生',areas:[1,2,3,4,5,6,7,8,9,10]},nazo:{label:'謎解き',areas:[11,17,18,19,20]},kyoyo:{label:'教養',areas:[12,13,14,15,16]}};
