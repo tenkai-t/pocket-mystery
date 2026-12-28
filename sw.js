@@ -1,5 +1,5 @@
-const PM_VER='pm-v101';
-const assets=['./index.html','./pocket.js','./icon-192.png','./icon-180.png','./icon-512.png','./manifest.json'];
+const PM_VER='pm-v102';
+const assets=['./index.html','./pocket.js','./actors.js','./cast.png','./icon-192.png','./icon-180.png','./icon-512.png','./manifest.json'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(PM_VER);
  await c.addAll(assets.map(a=>new Request(new URL(a,self.registration.scope),{cache:'reload'})));

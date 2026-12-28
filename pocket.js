@@ -183,6 +183,11 @@ window.Pocket=(()=>{
  #handbook{padding:0;box-sizing:border-box;width:min(94vw,438px);max-height:84dvh;background:#fff5da;color:#362548;border:3px solid #594065;border-radius:16px;box-shadow:0 5px #332349,0 15px 50px #21163266;overscroll-behavior:contain}
  #handbook::backdrop{background:#17142db0}
  .pm-head,.pm-row{display:flex;align-items:center;gap:7px}.pm-head{z-index:3;position:sticky;top:0;background:#352852;color:#ffe7a6;padding:9px 10px;justify-content:space-between;font-size:16px}.pm-row{flex-wrap:wrap;margin:6px 0}.pm-row>*{flex:1}
+ .pm-theater{display:grid;place-items:center;position:relative;margin-bottom:10px;border:3px solid #846395;box-shadow:inset 0 0 0 2px #edc781;border-radius:13px;background:radial-gradient(ellipse at bottom,#ac7393,#554376 65%,#302544)}
+ .pm-theater:before,.pm-theater:after{position:absolute;content:'✦';color:#f7dc90;left:14%;top:28%;text-shadow:16px 37px 0 #fbc7a9,-10px 82px 0 #fff9ca}
+ .pm-theater:after{left:auto;right:14%;top:12%;transform:scaleX(-1)}
+ .pm-theater canvas{width:min(218px,35dvh);image-rendering:pixelated;z-index:1}
+ #handbook .pm-motions{grid-template-columns:repeat(3,1fr);gap:0 6px;margin:6px 0}
  .pm-body canvas{max-width:100%;height:auto}
  .pm-body{padding:12px 15px 17px;background:repeating-linear-gradient(#fffae8 0 26px,#f6edd6 26px 27px);line-height:1.75;font-size:14px;overflow-wrap:anywhere}
  #handbook button{cursor:pointer;box-sizing:border-box;min-height:43px;width:100%;font:inherit;font-size:14px;font-weight:bold;background:#fffdf6;color:#453555;border:2px solid #d6bf9b;box-shadow:0 2px #dcc59c;border-radius:10px;padding:6px;margin:4px 0}
@@ -387,13 +392,16 @@ window.Pocket=(()=>{
   }
  }
  function resetToParty(){let L=leader();for(let c of order.slice(1)){P(c).x=L.x;P(c).y=L.y}}
+ let performers=[],startedAt=0,performanceArea;
+ function perform(...members){performers=members;startedAt=performance.now();performanceArea=AREA}
  function bridge(p){
+  perform(p[0],p[1]);
   if(!EX.f[flag('skill')]){for(let c of p.slice(0,2))addStat(c,'b',2);EX.f[flag('skill')]=true;saveEx()}
   MAP[8][channel()]='=';mapCv=null;close();sfx('freeze');say([p[2]+'！　'+p[3],channel()===5?'西側に近道ができたよ。':'東側に近道ができたよ。'])
  }
  let tracking=0;
  function cast(c){
-  close();setLeader(c);let q=quests[AREA],o=nextObj();
+  close();setLeader(c);perform(c);let q=quests[AREA],o=nextObj();
   if(c==='ribbon')return say([hintText(),q&&EX.f[flag('a')]?q.a:'手帳で手がかりを見比べてね。']);
   if(c==='witch')return mapPage();
   if(c==='neko'||c==='shiratuki'){tracking=performance.now()+18000;tip('次の印まで道しるべが輝くよ');return}
@@ -504,7 +512,21 @@ window.Pocket=(()=>{
  boots.push(()=>{
   let effect=sfx,anim=animChars,base=bgmTick;
   sfx=k=>{if(k==='gate'||k==='ok'){shine=performance.now();scene=AREA}effect(k)};
-  animChars=dt=>{anim(dt);let u=performance.now()-shine;if(u<1080&&scene===AREA&&!fly&&!book.quiet)for(let c of order){let o=P(c),a=D.chars[c].anims.joy;if(a&&!o.moving){o.an='joy';o.fi=Math.floor(u/185)%a.length}}};
+  animChars=dt=>{
+   anim(dt);
+   if(book.quiet||fly)return;
+   const now=performance.now();
+   for(const c of order){
+    const o=P(c);if(o.moving)continue;
+    const skill=performanceArea===AREA&&performers.includes(c)&&now-startedAt<1140;
+    if(!skill&&(scene!==AREA||now-shine>=1080))continue;
+    o.an=skill?'special':'joy';
+    const frames=D.chars[c].anims[o.an];
+    let t=now-(skill?startedAt:shine),i=0;
+    while(i<frames.length-1&&t>=frames[i].d)t-=frames[i++].d;
+    o.fi=i
+   }
+  };
   bgmTick=()=>{
    if(!bgmOn||!ac)return;if(bgmNext<ac.currentTime-.4)bgmNext=ac.currentTime+.04;
    if(mode!=='explore'||AREA===1)return base();
@@ -552,12 +574,36 @@ window.Pocket=(()=>{
     if(!v)book.plot[i]={time:Date.now()};else if(k>=3){book.fruit++;delete book.plot[i]}else v.water=true;save();garden()
    });b.disabled=!!v&&!!v.water&&k<3}
  }
+ function showMotion(c){
+  view(NAMES2[c]+'の動き',()=>wardrobe(c));
+  const stage=put(null,'pm-theater'),screen=mkCv(224,252);
+  stage.append(screen);screen.setAttribute('aria-label',NAMES2[c]);
+  const grid=put(null,'pm-grid pm-motions');
+  let action=Cast.front(c),i=0,timer,paused=false;
+  const pause=btn('一時停止',()=>{paused=!paused;pause.textContent=paused?'再生':'一時停止';if(paused)clearTimeout(timer);else tick()});
+  function tick(){
+   clearTimeout(timer);
+   if(!modal.open||!screen.isConnected)return;
+   Cast.preview(screen,c,action,i);
+   const seq=D.chars[c].anims[action];
+   if(!paused)timer=setTimeout(()=>{i=(i+1)%seq.length;tick()},seq[i].d)
+  }
+  for(const [a,title] of animList(c)){
+   const b=btn(title,()=>{
+    action=a;i=0;paused=false;pause.textContent='一時停止';
+    for(const other of grid.children)other.classList.toggle('sel',b===other);
+    tick()
+   },grid,a===action?'sel':'')
+  }
+  tick()
+ }
  function wardrobe(c=room.mem[0]){
   view('衣装と仲間');let s=el('select');body.append(s);
   for(const id of ALL7.filter(k=>k!=='shiratuki'||shiraUnlocked()))s.add(new Option(NAMES2[id],id,false,c===id));s.onchange=()=>wardrobe(s.value);
   let i=ALL7.indexOf(c),bday=String(i+1).padStart(2,'0')+'-'+String((i*7)%26+1).padStart(2,'0'),gift=dayKey().endsWith(bday);
   let card=put(null,'pm-card');card.append(charIcon(c));put('きずな '+EX.stats[c].b+'　誕生日 '+bday.replace('-','月')+'日','line',card);
   if(gift)btn('誕生日を祝う',()=>{if(book.partyDay?.[c]===dayKey())return tip('今日はお祝い済み！');(book.partyDay??={})[c]=dayKey();book.fruit+=3;save();sfx('gate');tip('お礼に星の実を３個もらったよ')});
+  btn(NAMES2[c]+'の動きを見る',()=>showMotion(c),body,'sel');
   let h=btn('星の実を贈る　× '+book.fruit,()=>{book.fruit--;addStat(c,'b',3);saveEx();save();wardrobe(c);sfx('ok')});h.disabled=!book.fruit;
   btn('一緒にお話しする',()=>{let c2=room.mem.find(k=>k!==c)||'ribbon',t=NAMES2[c]+'「'+['あの石板、何かの地図みたい。','雲の上に小さな島が見えたよ。','時計の針を直してみたいな。','甘い匂いがする…おやつかな？','星の道を照らしてあげる。','雪のお城を作ろうよ。','炎の色が変わったよ！','砂を払うと何か読めそう。','影がもうひとつあるよ。','水の音、聞こえる？','風の向きが変わったね。','十三番目の星を見たことがある？'][i]+'」';
    let line=t+'\n'+NAMES2[c2]+'「'+(EX.stats[c].b>=15?'今度はふたりで秘密の場所へ行こうね。':'次の探検も一緒に行こう！')+'」';if(EX.stats[c].b>=15)record(NAMES2[c]+'の約束',line);log(line);put(line,'pm-card',card)});
