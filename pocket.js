@@ -256,7 +256,17 @@ window.Pocket=(()=>{
    for(let a of opts)btn(a,()=>{if(seq.length>=10)return;if(q.type==='sound')bellTone(q.choices.indexOf(a));seq.push(a);show()},r);
    let controls=row();btn('１つ戻す',()=>{seq.pop();show()},controls);btn('決定',()=>check(seq.join('')),controls,'sel')
   }else if(q.type==='number'){
-   let v=el('input');v.inputMode='numeric';v.placeholder='数字を入力';body.append(v);btn('錠を開ける',()=>check(v.value.trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248))))
+   let v=el('input');v.inputMode='numeric';v.placeholder='数字を入力'+(q.unit?'（'+q.unit+'）':'');body.append(v);
+   function submit(){
+    let value=v.value.trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248));
+    // Accept a matching unit or a leading zero only on the star problems.
+    if(q.unit!==undefined){
+     if(q.unit&&value.endsWith(q.unit))value=value.slice(0,-q.unit.length).trimEnd();
+     value=value.replace(/^0+(?=\d)/,'')
+    }
+    check(value)
+   }
+   btn('錠を開ける',submit)
   }else for(let v of mix([q.answer,...opts]))btn(v,()=>check(v))
  }
  widgets.clock=(q,check)=>{
@@ -639,8 +649,67 @@ window.Pocket=(()=>{
    sym11(g,'star',Math.max(17,Math.min(367,x)),Math.max(17,Math.min(457,y)),12,'#ffdb50','#654044');light(g,x,y,32,.5)
   }else if(t%2400<740)sym11(g,'star',x,y,5,'#fffbad','#a57530')
  });
+ // Keep the answer and saved award for each stage. Previously the same
+ // pair counts repeated every 24 stages and the same (a,b) every 72.
+ function starRiddle(n,a,b,c){
+  const make=(q,value,unit,why)=>({title:'星の特別問題',q,answer:String(value),unit,why,choices:[],type:'number'});
+  switch(n%6){
+   case 0:{
+    const count=n>72?3:2,stars=Array(count).fill('★').join('＋');
+    return make(`${stars}＝${a*count}、★＋月＝${a+b}。どの★も同じ数です。月はいくつ？`,b,'',
+     `★は${count}個で${a*count}なので、１個分は ${a*count}÷${count}＝${a}。\n★と月の合計から★１個分を引くと、${a+b}−${a}＝${b}。`)
+   }
+   case 1:{
+    const y=a+c,z=y+c;
+    return make(`${a}、${y}、${z}、□。同じ数を順に足しています。□に入る数は？`,z+c,'',
+     `${y}−${a}＝${c}、${z}−${y}＝${c}。どちらも${c}ずつ増えています。\n次の数は ${z}＋${c}＝${z+c}。`)
+   }
+   case 2:{
+    const pairs=k=>k*(k-1)/2,v=pairs(a);
+    const count=k=>`１人の相手は${k-1}人。全員分を足すと同じペアを２回数えるので、２で割ります。\n${k}×${k-1}÷2＝${pairs(k)}`;
+    if(n<=24)return make(`${a}人が集まりました。どの２人も１回ずつ握手すると、握手は全部で何回？`,v,'回',count(a)+'回。');
+    if(n<=48)return make(`握手をするたびに、握手した２人のカードに１個ずつ星を押します。押した星が全部で${2*v}個なら、握手は何回？`,v,'回',
+     `１回の握手で星を２個押します。\n星の数を２で割ると、${2*v}÷2＝${v}回。`);
+    if(n<=72)return make(`赤組は${a/2}人、青組は${a-1}人です。赤組の人はそれぞれ青組の全員と１回ずつ握手します。赤組と青組の握手は全部で何回？`,v,'回',
+     `赤組の１人が握手するのは${a-1}回。赤組は${a/2}人なので、${a-1}×${a/2}＝${v}回。`);
+    if(n<=96){
+     const total=pairs(a+2),done=total-v;
+     return make(`${a+2}人の会で、どの２人も１回ずつ握手することにしました。すでに${done}回の握手が終わりました。残りは何回？`,v,'回',
+      count(a+2)+`回。\n終わった分を引くと、${total}−${done}＝${v}回。`)
+    }
+    return make(`${a+1}人のうち１人は記録係です。記録係以外の２人を選ぶとき、選び方は何通り？ 選ぶ順番は区別しません。`,v,'通り',
+     `選べるのは ${a+1}−1＝${a}人。\n`+count(a)+'通り。')
+   }
+   case 3:{
+    const back=n>72,h=back?24-b:12+b,t=a+b,ans=t>12?t-12:t;
+    const step=back?`24時間前も${a}時です。そこから 24−${h}＝${b}時間だけ進めます。`:`12時間後も${a}時です。あと ${h}−12＝${b}時間だけ進めます。`;
+    return make(`今は${a}時です。${h}時間${back?'前':'後'}、時計の短い針は何時を指しますか？ １〜１２で答えてね。`,ans,'時',
+     step+`\n${a}＋${b}＝${t}`+(t>12?`。12をこえたので、${t}−12＝${ans}時。`:'時。'))
+   }
+   case 4:{
+    const h=n>72?a-1:a,w=n>72?a*b+1:a*b,v=2*(h+w);
+    if(n<=72&&b===1)return make(`一辺が${a}cmの正方形です。まわりの長さは何cm？`,v,'cm',`同じ長さの辺が４本あるので、${a}×4＝${v}cm。`);
+    const shape=n>72?`たて${h}cm、横${w}cmの長方形です。`:`一辺が${a}cmの正方形を、辺と辺がぴったり合うように横一列に${b}個並べます。`;
+    const size=n>72?'':`できた長方形のたては${h}cm、横は ${a}×${b}＝${w}cmです。\n`;
+    return make(shape+'外側を１周すると何cm？',v,'cm',size+`たてと横が２本ずつあるので、（${h}＋${w}）×2＝${v}cm。`)
+   }
+   case 5:{
+    const rows=Array.from({length:c},(_,i)=>a+i),v=rows.reduce((x,y)=>x+y,0);
+    return make(`１段目に石を${a}個置きます。次の段には前の段より１個多く置きます。１段目から${c}段目までの石は全部で何個？`,v,'個',
+     `１段ごとに１個ずつ増やし、${c}段分を足します。\n${rows.join('＋')}＝${v}個。`)
+   }
+  }
+ }
+ function starSolution(q,first){
+  view(first?'正解！　★ ＋１':'特別問題の解説',medalsPage);
+  ruby(put(q.q,'pm-caption'));
+  put('答え　'+q.answer+q.unit,'pm-card');
+  ruby(put(q.why,'pm-card'));
+  btn('探偵ライセンスに戻る',medalsPage)
+ }
  function riddle(n){
   let a=2+n%8,b=1+Math.floor(n/8)%9,c=2+Math.floor(n/5)%6;
+  if(n>=1&&n<=120)return starRiddle(n,a,b,c);
   let [q,v,why]=[
    ['★＋★＝'+2*a+'、★＋月＝'+(a+b)+'。月はいくつ？',b,'★は'+a+'。'],
    [''+a+'、'+(a+c)+'、'+(a+2*c)+'… 同じ間隔なら次は？',a+3*c,c+'ずつ増える。'],
@@ -656,7 +725,15 @@ window.Pocket=(()=>{
   if(i<7)put('次のランクまであと '+(thresholds[i+1]-s)+' 星');
   put(name()+'　'+label(AREA),'pm-caption');put('① クリア　② 隠し宝物　③ 特別問題');
   btn(book.gems[AREA]?'宝物を発見済み':'宝物を探す',searchGem).disabled=!!book.gems[AREA];
-  btn(book.bonus[AREA]?'特別問題は解決済み':'特別問題に挑戦',()=>{let q=riddle(AREA);challenge(q,()=>{book.bonus[AREA]=true;save();medalsPage();tip(q.why+'　★ ＋１')},medalsPage)}).disabled=!!book.bonus[AREA];
+  const n=AREA;
+  btn(book.bonus[n]?'特別問題の解説を見る':'特別問題に挑戦',()=>{
+   const q=riddle(n);
+   if(book.bonus[n])return starSolution(q,false);
+   challenge(q,()=>{
+    $('pmtip').hidden=true;
+    book.bonus[n]=true;save();starSolution(q,true)
+   },medalsPage)
+  });
   for(let m of Object.values(MODES)){let a=el('details'),count=m.areas.filter(clearedStage).length;a.append(el('summary',m.label+'　'+count+' / '+m.areas.length));body.append(a);
    for(let n of m.areas)put(label(n)+'　'+AREAS[n].name,'line',a)}
  }

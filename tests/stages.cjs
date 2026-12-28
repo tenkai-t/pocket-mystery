@@ -258,22 +258,75 @@ function run({dt,subset}){
   verify(!box.open&&gateOpen()&&dlg?.pages[0].includes('封印がとけた'),'solution rejected');
   dialogue()
  }
+ const seenBonus=new Set();
+ // Solve from the displayed text, without consulting the game's answer key.
+ function solveBonus(t){
+  const [x,y,z]=t.match(/\d+/g).map(Number);
+  if(t.startsWith('★')){
+   const stars=t.split('＝')[0].split('＋').length;
+   verify(x%stars===0,'fractional star');return [y-x/stars,'']
+  }
+  if(t.includes('□')){
+   verify(z-y===y-x,'inconsistent intervals');return [2*z-y,'']
+  }
+  if(t.includes('時計')){
+   let v=x;
+   for(let i=0;i<y;i++)v=t.includes('時間前')?(v===1?12:v-1):(v===12?1:v+1);
+   return [v,'時']
+  }
+  if(t.includes('正方形'))return [x*4*(y||1)-2*x*(y?y-1:0),'cm'];
+  if(t.includes('長方形'))return [x+y+x+y,'cm'];
+  if(t.includes('段目'))return [(x+(x+y-1))*y/2,'個'];
+  if(t.includes('カード'))return [x/2,'回'];
+  if(t.includes('赤組'))return [x*y,'回'];
+  if(t.includes('握手')||t.includes('記録係')){
+   const skip=t.includes('記録係')?1:0;
+   let pairs=0;
+   for(let i=skip;i<x;i++)for(let j=i+1;j<x;j++)pairs++;
+   return [pairs-(y||0),skip?'通り':'回']
+  }
+  throw Error('unknown bonus '+t)
+ }
+ function checkExplanation(t,v,unit){
+  const [answer,proof]=all('#handbook .pm-card').map(el=>el.textContent);
+  verify(box.querySelector('.pm-caption').textContent===t,'question changed');
+  verify(answer==='答え　'+v+unit&&proof.endsWith('＝'+v+unit+'。'),'incomplete solution');
+  // Steps use left-to-right products/quotients, sums, or (height + width) × 2.
+  const steps=[...proof.matchAll(/([（\d][\d＋−×÷（）]+)＝(\d+)/g)];
+  verify(steps.length===proof.split('＝').length-1,'unparsed step');
+  for(const [,expr,rhs] of steps){
+   const [first,...rest]=expr.replace(/[（）]/g,'').split(/([＋−×÷])/);
+   let result=Number(first);
+   for(let i=0;i<rest.length;i+=2){
+    const x=Number(rest[i+1]);
+    switch(rest[i]){
+     case '＋':result+=x;break;
+     case '−':result-=x;break;
+     case '×':result*=x;break;
+     case '÷':result/=x;break
+    }
+   }
+   verify(result===Number(rhs),'incorrect step '+expr+'＝'+rhs)
+  }
+  return proof
+ }
  function bonus(id){
   task='bonus';
   const [a,b]=Pocket.hidden();walk(Math.floor(a/TS),Math.floor(b/TS));
   Pocket.medals();tap('宝物を探す');verify(Pocket.data.gems[id],'unreachable treasure');
   Pocket.medals();tap('特別問題に挑戦');
   const t=box.querySelector('.pm-caption').textContent;
-  const [x,y,z]=t.match(/\d+/g).map(Number);
-  let v;
-  if(t.includes('★'))v=y-x/2;
-  else if(t.includes('間隔'))v=z+(y-x);
-  else if(t.includes('握手')){v=0;for(let i=1;i<x;i++)v+=i}
-  else if(t.includes('時計')){v=(x+y)%12||12}
-  else if(t.includes('外周'))v=x*4*y-2*x*(y-1);
-  else if(t.includes('段')){v=0;for(let i=0;i<Number(t.match(/と(\d+)段/)[1]);i++)v+=x+i}
-  verify(Number.isInteger(v),'unknown bonus '+t);enter(9999);reject();enter(v);
-  verify(Pocket.data.bonus[id],'bonus rejected '+v+' for '+t);tap('閉じる')
+  verify(!seenBonus.has(t),'duplicate bonus '+t);seenBonus.add(t);
+  const [v,unit]=solveBonus(t),before=Pocket.stars();
+  verify(Number.isInteger(v)&&v>0,'bad bonus '+t);
+  enter(v+1);reject();
+  verify(!Pocket.data.bonus[id]&&Pocket.stars()===before,'reward for wrong answer');
+  enter(v);
+  verify(Pocket.data.bonus[id]&&Pocket.stars()===before+1,'bonus rejected '+v+' for '+t);
+  const proof=checkExplanation(t,v,unit);
+  tap('探偵ライセンスに戻る');tap('特別問題の解説を見る');
+  verify(checkExplanation(t,v,unit)===proof&&Pocket.stars()===before+1,'bonus review changed');
+  tap('閉じる')
  }
 
  const modes=Object.values(MODES);
@@ -297,6 +350,8 @@ function run({dt,subset}){
   if(last||subset)console.log('PASS '+id+' '+AREAS[id].name);
  }
  if(!subset){
+  verify(seenBonus.size===120,'expected 120 unique bonus problems');
+  console.log('PASS 120 unique problems, solutions and reviews');
   task='final chapter';
   Pocket.starMap();
   verify(box.textContent.includes('12 / 12'),'missing tablets');
