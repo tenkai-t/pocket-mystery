@@ -215,14 +215,23 @@ const Cast=(()=>{
   [47,8,43,59],[45,8,46,62],[47,8,43,60],[46,8,42,59],[44,8,39,57],
   [55,7,45,61],[58,7,47,60],[45,8,42,60],[43,8,58],[47,8,44,61],
   [46,9,43,60],[45,9,42,60],
-  [51,8,43,61],[48,9,43,61],[48,8,41,59],[50,9,46,62],[45,9,44,59],[46,9,45,61]
+  [51,8,43,61],[48,9,43,61],[48,8,41,59],[49,10,45,61],[45,9,43,59],[46,9,44,60]
  ];
  function blink(g,id){
   const [y,h,...xs]=lids[id],animal=id===5||id===6;
   for(const x of xs){
-   const w=animal?5:8;
+   const w=animal?5:id>=15?9:8;
    g.fillStyle=animal?(id===5?'#fff5ef':'#ffead1'):'#ffe7d9';
    g.fillRect(x,y,w,h);
+   // Continue the fringe above the wide lashes through the blink.
+   if(id>=15){
+    const fringe=id===15?[3,2,1,0]:[2,1,0,0];
+    const inward=x===xs[0]?1:-1;
+    for(let j=0;j<fringe.length;j++){
+     const px=x+(inward>0?w-1-j:j);
+     if(fringe[j])g.drawImage(atlas,id*W+px,y-1,1,1,px,y,1,fringe[j])
+    }
+   }
    g.fillStyle='#512940';g.fillRect(x+1,y+h-3,w-2,2);
    g.fillRect(x,y+h-4,1,2);g.fillRect(x+w-1,y+h-4,1,2)
   }
