@@ -1069,3 +1069,33 @@ window.Pocket=(()=>{
  // EXTENSIONS
  return api
 })();
+
+// Defense is a lazily mounted subgame. Keep this slot and room alive behind it.
+window.addEventListener('DOMContentLoaded',()=>{
+ const dialog=document.createElement('dialog'), launch=document.createElement('button'),tab=document.createElement('button');
+ dialog.id='pdPortal';launch.id='pdLaunch';tab.id='pdTab';
+ launch.textContent='✦ ポケットディフェンス';tab.textContent='防衛戦';
+ const css=document.createElement('style');
+ css.textContent='#pdPortal{margin:0;border:0;padding:0;max-width:none;max-height:none;width:100%;height:100dvh;background:#100e29;overflow:hidden}#pdPortal::backdrop{background:#100e29}#pdPortal iframe{display:block;width:100%;height:100%;border:0}#pdLaunch{font:700 15px system-ui;border:1px solid #d5b467;color:#ffe4a7;border-radius:14px;padding:11px 24px;background:linear-gradient(#483379,#211c48);margin-top:15px;cursor:pointer}#mtabs #pdTab{color:#ffeaad;background:linear-gradient(#4e3779,#271c4c);border-color:#c39a60}#pdExit{position:absolute;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));border:1px solid #dbbd7c;background:#211c48;color:#ffe19d;padding:10px;border-radius:12px}';
+ document.head.append(css);document.body.append(dialog);
+ document.getElementById('mtabs').append(tab);
+ document.getElementById('startBtn')?.after(launch);
+ let frame,prev,wasOn,scroll;
+ const leave=()=>{
+  if(!dialog.open)return;
+  frame.contentWindow?.defenseSuspend?.();dialog.close();dialog.replaceChildren();frame=null;
+  document.body.style.overflow=scroll;setMode(prev);if(wasOn)bgmStart();
+ };
+ window.PMDefense=Object.freeze({Cast,leave,get slot(){return SLOT},get team(){return [...order]},get labels(){return {...NAMES}},get secret(){return shiraUnlocked()}});
+ function enter(e){
+  e.stopPropagation();if(dialog.open)return;
+  prev=mode;wasOn=bgmOn;scroll=document.body.style.overflow;document.body.style.overflow='hidden';
+  cancelAnimationFrame(raf);cancelAnimationFrame(exRaf);clearTimeout(timer);bgmStop();
+  frame=document.createElement('iframe');frame.title='ポケットディフェンス';frame.src='./defense/';
+  let exit=document.createElement('button');exit.id='pdExit';exit.textContent='‹ 本編';exit.onclick=leave;
+  frame.onload=()=>{if(frame?.contentWindow?.defenseSuspend)exit.remove()};
+  dialog.append(frame,exit);dialog.showModal();frame.focus()
+ }
+ tab.onclick=launch.onclick=enter;
+ dialog.oncancel=e=>{e.preventDefault();leave()};
+})

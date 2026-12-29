@@ -12,7 +12,7 @@ const Cast=(()=>{
  };
  const ids=['witch','ribbon','maid','neko','miko','kohaku','astra','rake','puppet','onsen','kiyomebi','shiratuki',...Object.keys(guests)];
  const W=112,H=104,BASE=100,cache=new Map(),atlas=new Image();
- atlas.src='cast.png';
+ atlas.src=new URL('cast.png',document.currentScript.src).href;
  const idle=[640,260,390,220,390,95,270,380],walk=Array(8).fill(85);
  const times={idle,walk,idle_side:idle,walk_side:walk,idle_up:idle,walk_up:walk,
   joy:[110,90,120,190,150,120,120,180],sleep:[560,500,650,550,550,700],

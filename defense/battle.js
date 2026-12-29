@@ -6,10 +6,11 @@ function beginRun(l,mode,save){
  const fair=['daily','puzzle','free'].includes(mode)
  const b={mode,l,w,map:maps[w],mirror:i%2===1,day,team,hero:[],foes:[],clock:0,wave:0,queue:[],timer:0,uid:0,
  total:mode==='endless'?0:mode==='boss'?12:mode==='puzzle'?3:mode==='daily'?6:mode==='tower'?4:mode==='free'?4:(l===0?4:i===9?8:5+i%4),
- level:fair?Array(12).fill(0):save.lv.slice(),buff:fair?[0,0,0]:save.boost.slice(),
+ level:fair?Array(18).fill(0):save.lv.slice(),buff:fair?[0,0,0]:save.boost.slice(),
  hp:20,coins:mode==='puzzle'?215:mode==='free'?600:mode==='boss'?490:290+(fair?0:save.boost[0]*10),
  state:'prep',score:0,kills:0,hits:0,live:0,turbo:0,focus:0,mark:0,combo:0,comboT:0,best:0,auto:false,win:false,
  varSeed:(l*37+day*(mode==='daily'?1:0))%127,goal:0,field:7,defeat:false}
+ setLayout(b)
  if(l===0&&mode==='story'&&team.includes(0)&&team.includes(1)){deploy(b,0,0);deploy(b,1,1)}
  return b
 }
@@ -36,13 +37,13 @@ function startWave(b){
 }
 function unitAt(b,i){return b.hero.find(u=>u.i===i)}
 function deploy(b,i,p){
- if(!['prep','fight'].includes(b.state)||!b.team.includes(i)||!grounds[b.map].pads[p]||b.hero.some(u=>u.pad===p))return false
+ if(!['prep','fight'].includes(b.state)||!b.team.includes(i)||!land(b).pads[p]||b.hero.some(u=>u.pad===p))return false
  let u=unitAt(b,i),cost=u?(b.state==='prep'?0:15):roles[i][1]
  if(b.coins<cost||(b.mode==='puzzle'&&b.wave>0))return false
  b.coins-=cost
  if(!u){u={i,lv:1,cd:0,pay:cost,gauge:28,side:0,cast:0,move:0,skill:0,branch:0};b.hero.push(u)}
  else {u.from=[u.x,u.y];u.move=.46}
- u.pad=p;[u.x,u.y]=grounds[b.map].pads[p];return true
+ u.pad=p;[u.x,u.y]=land(b).pads[p];return true
 }
 const price=u=>u.lv===1?70:120
 function upgrade(b,u,path=0){
@@ -58,7 +59,7 @@ function power(b,u){
 }
 const flying=id=>[2,6,12,25,26,29,30].includes(id)
 const tierFor=b=>b.mode==='puzzle'?0:b.mode==='endless'?Math.min(3,Math.floor(b.wave/7)):Math.min(3,Math.floor(b.w/4)+(b.mode==='hard'?1:0))
-function spawn(b,id,d=0,small=false){
+function spawn(b,id,d=0,small=false,lane=b.layout===2?b.uid%2:b.layout===7?(b.wave-1)&1:0){
  const boss=id>=16,n=b.wave,w=b.w
  let p=[1,1.08,.71,.99,2.72,.75,1.06,1.28,1.88,.83,1.3,.91,1.55,1.28,1.7,1.19][id]||1
  let sp=[1,.89,1.55,1.23,.62,1.68,1,.87,.82,1.3,.82,1.4,1.16,1,.85,1.16][id]||1
@@ -71,8 +72,9 @@ function spawn(b,id,d=0,small=false){
  let factor=['story','hard'].includes(b.mode)?1.16+.017*b.l+(b.mode==='hard'?.35:0):b.mode==='puzzle'?2.3:b.mode==='boss'?1.6:1.3
  let max=Math.round(factor*54*p*k*(boss?(id>=28?12:19):1)*(small?.31:1)*(tier===2?1.2:1))
  let speed=(boss?43:70*sp)*(1+w*.016)*(tier===1?1.13:1)*(b.mode==='hard'?1.1:1)
- let [x,y,left]=at(grounds[b.map],d)
- let m={id,tier,boss,small,d,x,y,left,max,hp:max,speed,age:0,uid:++b.uid,slow:0,ice:0,burn:0,dot:0,weak:0,flash:0,cd:2.6,phase:0,hidden:false,boost:0}
+ let road=pathFor(b,{lane}),[x,y,left]=at(road,d);speed*=Math.pow(road.len/1750,.65);max=Math.round(max*(b.mode==="hard"?1.86+b.l*.003:b.mode==="story"?1.24+b.l*.005:b.mode==="tower"?1.25:b.mode==="boss"?2.6:1.44))
+ if(b.mode==="hard"&&id===27)max=Math.round(max*.85)
+ let m={id,lane,warn:0,tier,boss,small,d,x,y,left,max,hp:max,speed,age:0,uid:++b.uid,slow:0,ice:0,burn:0,dot:0,weak:0,flash:0,cd:2.6,phase:0,hidden:false,boost:0}
  b.foes.push(m);return m
 }
 function hurt(m,dmg,fx,color,plain=false){
@@ -83,7 +85,7 @@ function hurt(m,dmg,fx,color,plain=false){
 }
 function strike(b,u,m,s,fx){
  const i=u.i,c=colors[i],h=s.atk,ds=dist(u,m)
- u.side=m.x<u.x?-1:1;u.cast=.34;u.cd=s.cd
+ u.side=m.x<u.x?-1:1;u.tx=m.x;u.ty=m.y;u.span=Math.min(.51,s.cd*.91);u.cast=u.span;u.cd=s.cd
  u.gauge=Math.min(100,u.gauge+2.1)
  if(fx)fx('bolt',u.x,u.y-38,c,i,m.x,m.y-18)
  const hit=(v,n)=>hurt(v,n,fx,c)
@@ -101,7 +103,12 @@ function strike(b,u,m,s,fx){
  if(i===6){let v=b.foes.find(x=>x!==m&&x.hp>0&&dist(u,x)<s.range)||m;hit(v,h);if(fx)fx('bolt',u.x,u.y-25,c,i,v.x,v.y-20)}
  if(i===7&&!m.boss)m.d=Math.max(0,m.d-18)
  if(i===8)m.ice=m.boss?.14:.38
- if(i===11)m.weak=2.6
+ if(i===11||i===12)m.weak=2.6
+ if(i===13)for(let v of b.foes)if(v!==m&&dist(v,m)<60)hit(v,h*.56)
+ if(i===14)for(let v of b.foes)if(dist(v,m)<80)v.weak=2
+ if(i===15&&(u.swings=(u.swings||0)+1)%3===0)hit(m,h*.55)
+ if(i===16)m.slow=1.2
+ if(i===17)m.ice=m.boss?.1:.25
  }
 }
 function linked(b,i){
@@ -110,18 +117,19 @@ function linked(b,i){
 function unleash(b,i,duo=-1,fx){
  let u=unitAt(b,i),q=duo<0?null:linked(b,i).find(x=>x.k===duo)
  if(b.state!=='fight'||!u||u.gauge<100||!b.foes.length||(duo>=0&&(!q||q.a.gauge<100||q.z.gauge<100)))return false
- let who=q?[q.a,q.z]:[u],code=q?12+duo:i
+ let who=q?[q.a,q.z]:[u],code=q?12+duo:i<12?i:30+i-12
  for(let a of who){a.skill=1.1;a.gauge=0}
  let dmg=(q?260:130)*(1+b.l*.009+b.wave*.1)*(1+.2*(u.lv-1)),first=b.foes.reduce((a,v)=>a.d>v.d?a:v)
+ if([24,26,35].includes(code))b.hp=Math.min(20,b.hp+(code===24?0:4))
  if([4,9,14,17,21].includes(code))b.hp=Math.min(20,b.hp+({4:5,9:3,14:5,17:7,21:10})[code])
  if([10,19,20].includes(code))b.turbo=code===20?16:9
  if(code===19)b.focus=12
  for(let m of b.foes){
- let mult=code===5?(m===first?5:.45):code===18?(m.ice>0||m.slow>0?3:1.6):code===15&&flying(m.id)?3:[0,1,13].includes(code)?1.75:1
+ let mult=[5,33].includes(code)?(m===first?5:.45):code===18?(m.ice>0||m.slow>0?3:1.6):code===15&&flying(m.id)?3:[0,1,13].includes(code)?1.75:1
  hurt(m,dmg*mult,fx,colors[i],true)
- if([2,8,12,14,16].includes(code))m.ice=(code===12?6:4)*(m.boss?.52:1)
- if([7,9,16].includes(code))m.d=Math.max(0,m.d-(m.boss?80:205))
- if([11,6].includes(code))m.weak=9
+ if([2,8,12,14,16,26,34,35].includes(code))m.ice=(code===12?6:4)*(m.boss?.52:1)
+ if([7,9,16,25,31].includes(code))m.d=Math.max(0,m.d-(m.boss?80:205))
+ if([11,6,24,30,32].includes(code)){m.weak=9;m.hidden=false}
  if([3,13].includes(code)){m.burn=6;m.dot=dmg*.39}
  }
  if(fx)fx('ultimate',280,330,colors[i],who.map(x=>x.i),q?q.p[2]:roles[i][5],duo)
@@ -140,33 +148,26 @@ function tick(b,dt,fx){
  if(b.w===7&&b.foes.length){let a=b.foes.reduce((v,m)=>m.d>v.d?m:v);a.ice=2;hurt(a,125,fx,'#b6faff')}
  if(fx&&[2,6,7].includes(b.w))fx('field',280,280,colors[b.w],b.w)
  }
- let map=grounds[b.map]
+ 
  for(let m of b.foes){
- m.age+=dt;for(let k of ['slow','ice','burn','weak','flash','cd','boost'])m[k]-=dt
+ let map=pathFor(b,m);m.age+=dt;for(let k of ['slow','ice','burn','weak','flash','cd','boost'])m[k]-=dt
  if(m.burn>0)m.hp-=dt*m.dot
  if(m.hp<=0)continue
  m.hidden=!m.boss&&m.weak<=0&&m.d<map.len-150&&((m.id===6||m.id===9||m.tier===3)&&m.age%5>3.8||b.w===10&&b.field<1.15)
- if(m.cd<=0){
- m.cd=m.boss?4.8:2.8
- if(m.id===7)for(let u of b.hero)if(dist(u,m)<125)u.sick=1.5
- if(m.id===10||m.id===11)for(let v of b.foes)if(v.hp>0&&dist(m,v)<155){if(m.id===10)v.hp=Math.min(v.max,v.hp+v.max*.09);else v.boost=1.5}
  if(m.boss){
- if(m.id%4===0)spawn(b,0,Math.max(0,m.d-62),true)
- if(m.id%4===1)for(let u of b.hero)u.sick=1.6
- if(m.id%4===2)m.boost=1.5
- if(m.id%4===3)m.hp=Math.min(m.max,m.hp+m.max*.04)
- if(fx)fx('burst',m.x,m.y,'#f68aff',60)
- }}
- if(m.boss&&m.hp<m.max*.5&&!m.phase){m.phase=1;m.speed*=1.32;if(fx)fx('phase',m.x,m.y,'#f399ee',m.id)}
- let speed=m.speed*(m.slow>0?.52:1)*(m.ice>0?0:1)*(m.boost>0?1.32:1)*(b.w===5||b.w===9&&flying(m.id)?1.14:1)*([4,11].includes(b.w)&&b.field<2?1.3:1)
+ let phase=m.id===27?(m.hp<m.max*.28?2:m.hp<m.max*.68?1:0):m.hp<m.max*.5?1:0
+ if(phase>m.phase){m.phase=phase;m.speed*=1.21;m.cd=0;if(fx)fx('phase',m.x,m.y,'#f399ee',m.id,phase)}
+ }
+ hostile(b,m,dt,fx)
+ let speed=m.speed*(m.warn>0?.34:1)*(m.slow>0?.52:1)*(m.ice>0?0:1)*(m.boost>0?1.32:1)*(b.w===5||b.w===9&&flying(m.id)?1.14:1)*([4,11].includes(b.w)&&b.field<2?1.3:1)
  m.d+=dt*speed;[m.x,m.y,m.left]=at(map,m.d)
  }
  for(let u of b.hero){
- u.cd-=dt;u.cast-=dt;u.skill-=dt;u.move-=dt;u.sick=(u.sick||0)-dt
+ u.stun=(u.stun||0)-dt;u.cd-=dt;u.cast-=dt;u.skill-=dt;u.move-=dt;u.sick=(u.sick||0)-dt
  u.gauge=Math.min(100,u.gauge+dt*(4.4+b.buff[2]*.4)*(b.w===3?1.35:1))
- if(u.cd>0||u.move>0)continue
+ if(u.stun>0||u.cd>0||u.move>0)continue
  let s=power(b,u),m=null
- for(let v of b.foes)if(v.hp>0&&v.y>=0&&(!v.hidden||[5,11].includes(u.i))&&dist(u,v)<=s.range&&(!m||v.d>m.d))m=v
+ for(let v of b.foes)if(v.hp>0&&v.y>=0&&(!v.hidden||[5,11,14].includes(u.i))&&dist(u,v)<=s.range&&(!m||v.d>m.d))m=v
  if(m)strike(b,u,m,s,fx)
  }
  let alive=[],split=[]
@@ -178,11 +179,11 @@ function tick(b,dt,fx){
  if(b.mode!=='puzzle')b.coins+=pay
  b.score+=Math.round((m.boss?500:30)*(1+.05*Math.min(12,b.combo)));b.kills++
  if(fx)fx('kill',m.x,m.y-15,m.boss?'#ffca60':'#ffe4a5',b.mode==='puzzle'?0:pay,m.id)
- }else if(m.d>=map.len){b.hp=Math.max(0,b.hp-(m.boss?20:m.id===4?3:1));b.hits++;if(m.id===5)b.coins=Math.max(0,b.coins-25);if(fx)fx('leak',m.x,m.y,'#ff5566',m.id)}
+ }else if(m.d>=pathFor(b,m).len){b.hp=Math.max(0,b.hp-(m.boss?20:m.id===4?3:1));b.hits++;if(m.id===5)b.coins=Math.max(0,b.coins-25);if(fx)fx('leak',m.x,m.y,'#ff5566',m.id)}
  else alive.push(m)
  }
  b.foes=alive
- for(let m of split)for(let offset of [8,42])spawn(b,0,Math.max(0,m.d-offset),true)
+ for(let m of split)for(let offset of [8,42])spawn(b,0,Math.max(0,m.d-offset),true,m.lane)
  if(b.hp<=0){b.defeat=true;b.state='over'}
  else if(!b.queue.length&&!b.foes.length){
  b.score+=100+b.hp*4
@@ -192,3 +193,35 @@ function tick(b,dt,fx){
  }
 }
 
+
+function hostile(b,m,dt,fx){
+ if(m.ice>0||m.small)return
+ if(m.warn>0){
+  m.warn-=dt
+  if(m.warn>0)return
+  if(fx)fx('impact',m.tx,m.ty,'#ff7343',m.radius,m.id)
+  for(let u of b.hero)if(Math.hypot(u.x-m.tx,u.y-m.ty)<m.radius){
+   if(m.id===7||m.id===6||m.boss&&m.id%4===1)u.sick=2.6
+   else u.stun=m.boss?.85+m.phase*.25:.38
+  }
+  if(m.boss){
+   if(m.id%4===0||m.phase===2)for(let j=0;j<=m.phase;j++)spawn(b,0,Math.max(0,m.d-50*j),true,m.lane)
+   if(m.id%4===2)m.boost=1.75
+   if(m.id%4===3&&m.phase<2)m.hp=Math.min(m.max,m.hp+m.max*.025)
+  }
+  return
+ }
+ if(m.cd>0)return
+ if(m.id===10||m.id===11){
+  m.cd=3.4
+  for(let v of b.foes)if(v.hp>0&&dist(m,v)<155){if(m.id===10)v.hp=Math.min(v.max,v.hp+v.max*.09);else v.boost=1.5}
+  if(fx)fx('burst',m.x,m.y,m.id===10?'#6affad':'#ffd271',80)
+  return
+ }
+ let u=null,reach=m.boss?800:[6,7,12,15].includes(m.id)?132:74
+ for(let h of b.hero){let d=dist(m,h);if(d<reach){reach=d;u=h}}
+ if(!u||m.hidden){m.cd=.3;return}
+ m.cd=m.boss?5.1-m.phase*.8:5.7
+ m.warn=m.wind=m.boss?1.65:.82;m.tx=u.x;m.ty=u.y;m.radius=m.boss?77+21*m.phase:m.id===7?78:38
+ if(fx&&m.boss)fx('warn',m.tx,m.ty,'#ff5e51',m.id)
+}

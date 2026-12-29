@@ -2,7 +2,17 @@
 const $=id=>document.getElementById(id),canvas=$('map'),screenEl=$('screen'),modal=$('modal'),key='pd:kingdom:1'
 let save=fresh(),b=null,chosen=0,rangeOn=false,moving=false,tm,uiTick=0,last=0,now=0,accum=0,autoTime=0,lastSave=0,finished=false,view='home',soundCtx,queueImport=null
 let offline=false,badSave=false,holding=false,details=false
-const cash='<i class="coin"></i>',ruby='✦ ',portrait=(i,f=0)=>'<span class="sprite" style="--sheet:url('+url('c'+Math.floor(i/3))+');--x:'+f*100/19+'%;--y:'+i%3*50+'%"></span>'
+const cash='<i class="coin"></i>',ruby='✦ ',portrait=(i,f=0)=>'<span aria-label="'+names[i]+'" class="sprite face'+i+'-'+(f===19?3:f>=13?2:f?1:0)+'"></span>'
+function portraits(){
+ const style=document.createElement('style')
+ style.textContent=ids.map((id,i)=>[liveCast.front(id),'special','joy','sleep'].map((action,j)=>{
+  const cv=liveCast.render(id,action,j?3:0).cv
+  return '.face'+i+'-'+j+'{--sheet:url('+cv.toDataURL()+')}'
+ }).join('')).join('')
+ document.head.append(style)
+}
+const visitors=(host?.team||[]).map(c=>ids.indexOf(c)).filter(i=>i>=0)
+const showMode=()=>btn('show','演出　'+['じっくり','短縮','シンプル'][save.show]+'　›','full')
 const enemyIcon=i=>'<i class="mob" style="--x:'+i%8*100/7+'%;--y:'+Math.floor(i/8)*100/3+'%"></i>'
 const btn=(act,label,cls='',disabled=false)=>'<button data-a="'+act+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
 const barEl=(p,c='')=>'<span class="meter '+c+'"><i style="width:'+clamp(p,0,100)+'%"></i></span>'
@@ -10,30 +20,47 @@ const title=(t,s='')=>'<div class="line"><h2>'+t+'</h2><span class="gold">'+s+'<
 const plural=arr=>arr.join('')
 function numOK(q,a=0,z=100000000){return Number.isSafeInteger(q)&&q>=a&&q<=z}
 function clean(data){
- if(data?.v!==1||!numOK(data.progress,0,120)||!numOK(data.dust)||!Array.isArray(data.team)||data.team.length!==6||new Set(data.team).size!==6||data.team.some(i=>!numOK(i,0,11)||!owned(data,i)))throw Error('save')
- let s=fresh()
+ if(data?.v===1){
+  data.visitors=Array.isArray(data.visitors)?data.visitors.filter(n=>numOK(n,6,11)):[]
+  if(data.team?.length===6)data.team=[...new Set([...data.team,12,15,13,14,16,17])].slice(0,8)
+  for(let k of ['lv','style'])if(Array.isArray(data[k])&&data[k].length===12)data[k].push(...Array(6).fill(0))
+ }
+ if(data?.v!==1||!numOK(data.progress,0,120)||!numOK(data.dust)||!Array.isArray(data.team)||data.team.length!==8||new Set(data.team).size!==8||data.team.some(i=>!numOK(i,0,17)||!owned(data,i)))throw Error('save')
+ let s=fresh();s.visitors=data.visitors;s.show=numOK(data.show,0,2)?data.show:0
  for(let k of ['progress','dust','tower','harvest','fruits','train','daily'])if(numOK(data[k],0,1e14))s[k]=data[k]
- for(let [k,len,max] of [['lv',12,10],['style',12,3],['boost',3,5],['team',6,11]])if(Array.isArray(data[k])&&data[k].length===len&&data[k].every(q=>numOK(q,0,max)))s[k]=data[k]
+ for(let [k,len,max] of [['lv',18,10],['style',18,3],['boost',3,5],['team',8,17]])if(Array.isArray(data[k])&&data[k].length===len&&data[k].every(q=>numOK(q,0,max)))s[k]=data[k]
  for(let k of ['hard','stars','found','link','ach'])for(let [n,v] of Object.entries(data[k]||{}))if(/^[0-9-]{1,9}$/.test(n)&&numOK(v,0,3))s[k][n]=v
  for(let [n,list] of Object.entries(data.scores||{}))if((Object.hasOwn(modes,n)||/^daily\d+$/.test(n))&&Array.isArray(list))s.scores[n]=list.filter(a=>Array.isArray(a)&&a.length===4&&a.every(v=>numOK(v,0,1e14))).slice(0,10)
  s.sound=!!data.sound;s.speed=[1,2,3].includes(data.speed)?data.speed:1
  if(data.run){
  let r=data.run
- if(!Object.hasOwn(modes,r.mode)||!numOK(r.l,0,119)||!Array.isArray(r.team)||r.team.length>6||r.team.some(i=>!numOK(i,0,11))||!['prep','fight'].includes(r.state))throw Error('run')
- let base=beginRun(r.l,r.mode,s)
+ if(!Object.hasOwn(modes,r.mode)||!numOK(r.l,0,119)||!Array.isArray(r.team)||r.team.length>8||r.team.some(i=>!numOK(i,0,17))||!['prep','fight'].includes(r.state))throw Error('run')
+ let base=beginRun(r.l,r.mode,s),old=r.layout==null
+ if(old)r.layout=base.layout
  for(let [k,v] of Object.entries(base)){
  if(typeof v==='number'&&(!Number.isFinite(r[k])||Math.abs(r[k])>1e9))throw Error(k)
  if(typeof v==='boolean'&&typeof r[k]!=='boolean')throw Error(k)
  if(Array.isArray(v)&&!Array.isArray(r[k]))throw Error(k)
  }
- if((r.mode==='boss'?(!numOK(r.w,0,11)||r.map!==maps[r.w]):r.map!==base.map||r.w!==base.w)||!r.team.length||r.hero.length>6||r.foes.length>200||r.queue.length>200||r.queue.some(x=>!numOK(x,0,31)))throw Error('map')
+ if((r.mode==='boss'?(!numOK(r.w,0,11)||r.map!==maps[r.w]):r.map!==base.map||r.w!==base.w)||!r.team.length||r.hero.length>8||r.foes.length>200||r.queue.length>200||r.queue.some(x=>!numOK(x,0,31)))throw Error('map')
  for(let v of [...r.hero,...r.foes])for(let [k,val] of Object.entries(v))if(typeof val!=='boolean'&&!Number.isFinite(val)&&!(k==='from'&&Array.isArray(val)&&val.every(Number.isFinite)))throw Error('state')
- if(r.hero.some(u=>!r.team.includes(u.i)||!numOK(u.pad,0,11)||!numOK(u.lv,1,3))||r.foes.some(m=>!numOK(m.id,0,31))||[...r.buff,...r.level].some(x=>!numOK(x,0,10)))throw Error('unit')
+ if(r.hero.some(u=>!r.team.includes(u.i)||!numOK(u.pad,0,25)||!numOK(u.lv,1,3))||r.foes.some(m=>!numOK(m.id,0,31))||[...r.buff,...r.level].some(x=>!numOK(x,0,10)))throw Error('unit')
+ if(r.level.length===12)r.level.push(...Array(6).fill(0))
+ setLayout(r)
+ for(let m of r.foes){
+  if(old){
+   m.lane=0;m.d*=land(r).len/[1013,950,942,1108,994,1029,1029,1108,961,990,943,1014][r.map]
+  }
+  ;[m.x,m.y,m.left]=at(pathFor(r,m),m.d)
+ }
+ for(let u of r.hero)if(!u.span)u.cast=0
  s.run=r
  }
  return s
 }
 try{let text=localStorage.getItem(key);if(text)save=clean(JSON.parse(text))}catch{badSave=true}
+save.visitors=[...new Set([...(save.visitors||[]),...visitors.filter(i=>i>=6&&i<=11),...(host?.secret?[11]:[])])]
+if(reduced)save.show=2
 function persist(){
  try{if(badSave){let old=localStorage.getItem(key);if(old)localStorage.setItem(key+':backup',old);badSave=false}
  localStorage.setItem(key,JSON.stringify(save))}catch{toast('保存できません。設定から書き出してください')}
@@ -46,7 +73,7 @@ function page(name,caption,html,back='home'){
 }
 function home(){
  if(b&&!finished){save.run=b;persist()}b=null;view='home';close();screenEl.hidden=false;screenEl.scrollTop=0
- screenEl.innerHTML='<canvas width="1120" height="2240" id="home"></canvas><div class="homeUI"><div><div class="line">'+btn('settings','⚙ 設定')+'<span class="gold">★ '+stars(save)+'　 ✦ '+save.dust+'</span>'+btn('help','遊び方')+'</div><div class="cover"><div class="kicker">POCKET DEFENSE</div><h1>ポケットディフェンス</h1><p>星降る王国と12人の守護者</p></div></div><footer>'+btn(save.run?'resume':'start:'+Math.min(119,save.progress)+':story',save.run?'▶　つづきから　'+levelName(save.run.l):save.progress?'▶　冒険をつづける　'+levelName(Math.min(119,save.progress)):'▶　冒険をはじめる','hot')+'<div class="grid">'+btn('worlds','物語')+btn('party','仲間・編成')+btn('town','王国')+btn('extra','特別な防衛')+btn('book','図鑑')+btn('rank','ランキング')+'</div></footer></div>'
+ screenEl.innerHTML='<canvas width="1120" height="2240" id="home"></canvas><div class="homeUI"><div><div class="line">'+btn('settings','⚙ 設定')+btn('backPM','‹ 本編へ')+btn('help','遊び方')+'</div><div class="cover"><div class="kicker">POCKET DEFENSE</div><h1>ポケットディフェンス</h1><p>星降る王国と18人の守護者</p></div></div><footer>'+btn(save.run?'resume':'start:'+Math.min(119,save.progress)+':story',save.run?'▶　つづきから　'+levelName(save.run.l):save.progress?'▶　冒険をつづける　'+levelName(Math.min(119,save.progress)):'▶　冒険をはじめる','hot')+'<div class="grid">'+btn('worlds','物語')+btn('party','仲間・編成')+btn('town','王国')+btn('extra','特別な防衛')+btn('book','図鑑')+btn('rank','ランキング')+'</div></footer></div>'
  paintHome(now)
 }
 function worldSelect(mode='story'){
@@ -63,7 +90,7 @@ function levels(w,mode='story'){
  }))+'</div><p class="dim">各ステージをクリアすると、その面のハードに挑戦できます。</p>','worlds')
 }
 function party(){
- page('party','守護者の編成','<div class="copy">出撃する6人を選ぼう。選んだ仲間の詳細から入れ替えと訓練ができます。</div><div class="grid">'+plural(names.map((n,i)=>{
+ page('party','守護者の編成','<div class="copy">出撃する8人を選ぼう。選んだ仲間の詳細から入れ替えと訓練ができます。</div>'+(visitors.length?btn('bring','たんけんの3人を先頭にする','full')+'<br><br>':'')+'<div class="grid">'+plural(names.map((n,i)=>{
  let on=save.team.includes(i),ok=owned(save,i)
  return btn('profile:'+i,portrait(i)+'<br>'+n+'<br><small>'+(ok?(on?'✦ 出撃':'ひかえ')+' Lv.'+heroLevel(save,i):'第'+(i-5)+'章で加入')+'</small>',on?'chosen':'')
  }))+'</div>'+btn('book:links','連携技を見る','full'))
@@ -85,7 +112,7 @@ function town(){
  return '<div class="tile line"><div><b>'+s+'　Lv.'+save.boost[i]+'</b><br><small>'+['初期コイン ＋10','全員の攻撃 ＋4％','必殺ゲージの回復 ＋0.4/秒'][i]+'</small></div>'+btn('build:'+i,save.boost[i]===5?'完成':'強化 ✦'+cost,'',save.boost[i]>=5||save.dust<cost)+'</div>'
  }))+'<div class="tile line"><div><b>星の果樹園</b><br><small>30分ごとに ✦ 8 を収穫</small></div>'+btn('pick',can?'収穫する':'あと '+Math.ceil((save.harvest-Date.now())/60000)+'分',can?'hot':'')+'</div><div class="tabs">'+btn('party','訓練・星飾り')+btn('extra','監視塔')+'</div>'+btn('ach','王国の勲章','full'))
 }
-const goals=[['はじめの一歩',s=>s.progress>0],['星の探偵団',s=>s.progress>=60],['星空の守護者',s=>s.progress===120],['ふたりの絆',s=>Object.keys(s.link).length>=1],['連携の名人',s=>Object.keys(s.link).length===10],['星の収集家',s=>stars(s)>=180],['鍛冶の匠',s=>s.boost[1]===5],['塔の覇者',s=>s.tower===30]]
+const goals=[['はじめの一歩',s=>s.progress>0],['星の探偵団',s=>s.progress>=60],['星空の守護者',s=>s.progress===120],['ふたりの絆',s=>Object.keys(s.link).length>=1],['連携の名人',s=>Object.keys(s.link).length>=10],['星の収集家',s=>stars(s)>=180],['鍛冶の匠',s=>s.boost[1]===5],['塔の覇者',s=>s.tower===30]]
 function achievements(){page('ach','王国の勲章',plural(goals.map(([n,f],i)=>'<div class="tile line"><div><b>'+n+'</b><br><small>'+['初勝利','第6章クリア','物語を全てクリア','初めての連携技','連携技を10種使用','星を180個獲得','鍛冶屋を最大強化','塔の30階を突破'][i]+'</small></div>'+btn('claim:'+i,save.ach[i]?'受取済':'✦ 30','',!!save.ach[i]||!f(save))+'</div>')),'town')}
 function book(tab='foes',w=0){
  let tabs='<div class="tabs">'+['foes','links','story'].map((k,i)=>btn('book:'+k,['魔物','連携技','物語'][i],tab===k?'hot':'')).join('')+'</div>'
@@ -111,17 +138,17 @@ function ranks(m='story'){
  page('rank','端末内ランキング','<p class="dim">この端末の上位10件。成績は端末内だけに保存します。</p><div class="wrap">'+Object.keys(modes).filter(k=>k!=='free').map(k=>btn('rank:'+k,modes[k],m===k?'hot':'')).join('')+'</div>'+(records.length?records.map(([pts,l,n,date],i)=>'<div class="tile line"><b>'+(i+1)+'位</b><div>'+levelName(l)+'　'+n+'波<br><small>'+new Date(date).toLocaleDateString('ja-JP')+'</small></div><strong>'+pts.toLocaleString()+' pt</strong></div>').join(''):'<p class="copy">まだ記録がありません。</p>'))
 }
 function settings(){
- sheet(title('設定')+'<p class="dim">ポケットディフェンス専用のセーブです。元のポケットミステリーには影響しません。</p>'+btn('audio','効果音　'+(save.sound?'オン':'オフ'),'full')+btn('export','セーブを書き出す','full')+btn('import','セーブを読み込む','full')+'<p class="dim">'+(offline?'オフラインの準備完了':'初回は通信環境で読み込んでください')+'　•　v1.0</p>'+btn('close','戻る','full hot'))
+ sheet(title('設定')+'<p class="dim">ポケットディフェンス専用のセーブです。元のポケットミステリーには影響しません。</p>'+showMode()+btn('audio','効果音　'+(save.sound?'オン':'オフ'),'full')+btn('export','セーブを書き出す','full')+btn('import','セーブを読み込む','full')+'<p class="dim">'+(offline?'オフラインの準備完了':'初回は通信環境で読み込んでください')+'　•　v2.0</p>'+btn('close','戻る','full hot'))
 }
 function help(){
- sheet(title('星の城を守ろう')+'<p>① 下の仲間を選び、マップの「＋」をタップして配置します。金の星が付いた高台は射程が長くなります。</p><p>②「開始」で敵が進みます。仲間が自動で攻撃し、倒すとコインを獲得。敵が城に着くとHPが減り、ボスが着くと敗北です。</p><p>③ 配置した仲間をタップして強化します。Lv.3で火力型か射程型に進化。移動は準備中は無料、戦闘中は15コインです。</p><p>④ ゲージが満タンの仲間は必殺技が使えます。相性の良い二人の射程を重ねると連携技も使えます。</p><p class="dim">★3は拠点無傷、★2は残りHP10以上。勝利で手に入る ✦ は訓練や施設に使えます。</p>'+btn(b?'pause':'close','戻る','full hot'))
+ sheet(title('星の城を守ろう')+'<p>① 仲間を選び、マップの「＋」をタップして配置します。金の星が付いた高台は射程が長くなります。</p><p>②「開始」で敵が進みます。仲間が自動で攻撃し、倒すとコインを獲得。敵が城に着くとHPが減り、ボスが着くと敗北です。</p><p>③ 配置した仲間をタップして強化します。Lv.3で火力型か射程型に進化。移動は準備中は無料、戦闘中は15コインです。</p><p>④ 赤い予告円に入った仲間は、着弾前に移動すると妨害を避けられます。</p><p>⑤ ゲージが満タンの仲間は必殺技が使えます。相性の良い二人の射程を重ねると連携技も使えます。</p><p class="dim">★3は拠点無傷、★2は残りHP10以上。勝利で手に入る ✦ は訓練や施設に使えます。</p>'+btn(b?'pause':'close','戻る','full hot'))
 }
 
 
 function openBattle(run){
  b=run;save.run=b;finished=false;close();view='battle';screenEl.hidden=true;screenEl.innerHTML=''
  details=false;chosen=b.hero[0]?.i??b.team[0];moving=false;rangeOn=false;effects=[];banner=null;notice=null;accum=0;autoTime=0
- image('m'+b.map);hud();paintBattle(b,now,0);persist()
+ image('t'+b.map);hud();paintBattle(b,now,0);persist()
 }
 function start(l,m,force=false){
  if(save.run&&!force){sheet(title('中断中の防衛があります')+'<p>新しく始めると中断中の戦闘は終了します。育成とクリア記録はそのまま残ります。</p>'+btn('resume','つづきから','full hot')+btn('new:'+l+':'+m,'新しく始める','full')+btn('close','キャンセル','full'));return}
@@ -133,7 +160,7 @@ function nextEnemies(){
  let count={}
  for(let i of ids)count[i]=(count[i]||0)+1
  let list=Object.keys(count).sort((i,j)=>Number(j>=16)-Number(i>=16)||count[j]-count[i])
- return '<b>'+(b.state==='prep'?'次の敵':'後続')+'</b>'+(ids.length?list.slice(0,4).map(i=>enemyIcon(i)+'×'+count[i]).join('')+(list.length>4?'ほか':''):'なし')+'<span class="push">'+(b.state==='prep'?modes[b.mode]:('残り '+(b.foes.length+ids.length)+' 体'))+'</span>'
+ return '<b>'+(b.state==='prep'?'次の敵':'後続')+'</b>'+(ids.length?list.slice(0,4).map(i=>enemyIcon(i)+'×'+count[i]).join('')+(list.length>4?'ほか':''):'なし')+'<span class="push">'+(b.state==='prep'?routeNames[b.layout]:('残り '+(b.foes.length+ids.length)+' 体'))+'</span>'
 }
 function patch(id,html){if(holding)return;let e=$(id);if(e._last!==html){e.innerHTML=html;e._last=html}}
 function hud(){
@@ -177,7 +204,7 @@ canvas.addEventListener('click',e=>{
  if(!b||!modal.hidden||finished||banner)return
  let rect=canvas.getBoundingClientRect(),xx=(e.clientX-rect.left)*560/rect.width,y=(e.clientY-rect.top)*700/rect.height,x=b.mirror?560-xx:xx
  const a=b.hero.map(v=>[v.i,Math.hypot((x-v.x)*1.1,y-v.y+29)]).sort((q,r)=>q[1]-r[1])[0]
- const p=grounds[b.map].pads.map(([u,v],i)=>[i,Math.hypot(x-u,y-v)]).filter(([i])=>!b.hero.some(v=>v.pad===i)).sort((q,r)=>q[1]-r[1])[0]
+ const p=land(b).pads.map(([u,v],i)=>[i,Math.hypot(x-u,y-v)]).filter(([i])=>!b.hero.some(v=>v.pad===i)).sort((q,r)=>q[1]-r[1])[0]
  if(p&&p[1]<38&&(!unitAt(b,chosen)||moving)&&(!a||p[1]<a[1]))place(p[0])
  else if(a&&a[1]<51)select(a[0])
  else if(p&&p[1]<35)place(p[0])
@@ -199,7 +226,7 @@ function skill(){
 function pauseMenu(){
  if(!b||finished)return
  persist()
- sheet(title('一時停止',levelName(b.l)+'　'+modes[b.mode])+'<div class="row">'+portrait(chosen,9)+'<p>'+worldNames[b.w]+'<br>'+rules[b.w]+'</p></div><p>得点 '+b.score+'　撃破 '+b.kills+'　最高連続 '+b.best+'</p>'+btn('close','再開','hot full')+btn('auto','次の波を自動開始　'+(b.auto?'オン':'オフ'),'full')+'<div class="tabs">'+btn('sound','効果音 '+(save.sound?'オン':'オフ'))+btn('help','遊び方')+'</div>'+btn('restart','最初からやり直す','full')+btn('home','中断してホームへ','full'))
+ sheet(title('一時停止',levelName(b.l)+'　'+modes[b.mode])+'<div class="row">'+portrait(chosen,9)+'<p>'+worldNames[b.w]+'<br>'+rules[b.w]+'</p></div><p>得点 '+b.score+'　撃破 '+b.kills+'　最高連続 '+b.best+'</p>'+btn('close','再開','hot full')+btn('auto','次の波を自動開始　'+(b.auto?'オン':'オフ'),'full')+'<div class="tabs">'+btn('sound','効果音 '+(save.sound?'オン':'オフ'))+btn('help','遊び方')+'</div>'+showMode()+btn('restart','最初からやり直す','full')+btn('home','中断してホームへ','full')+btn('backPM','中断して本編へ','full'))
 }
 function finish(){
  if(finished)return;finished=true;save.run=null;let s=b.win?(b.hits===0?3:b.hp>=10?2:1):0,reward=0,join=''
@@ -221,9 +248,9 @@ let prevSound=0
 function tone(which){
  if(!save.sound||!soundCtx)return
  const ctx=soundCtx,t=ctx.currentTime
- if(which==='shot'&&t-prevSound<.12)return
+ if(['shot','ice','slash','impact'].includes(which)&&t-prevSound<.12)return
  prevSound=t
- const [freq,end,len,volume]=({up:[410,1060,.17,.045],skill:[240,1440,.5,.062],shot:[610,290,.06,.014],kill:[1100,1700,.078,.015],boss:[170,51,.48,.08],leak:[250,120,.24,.055],win:[350,1750,.7,.045]})[which]
+ const [freq,end,len,volume]=({warn:[340,101,.23,.022],impact:[128,32,.27,.044],ice:[1620,660,.22,.017],slash:[750,90,.13,.019],up:[410,1060,.17,.045],skill:[240,1440,.5,.062],shot:[610,290,.06,.014],kill:[1100,1700,.078,.015],boss:[170,51,.48,.08],leak:[250,120,.24,.055],win:[350,1750,.7,.045]})[which]
  let o=ctx.createOscillator(),v=ctx.createGain()
  o.type=which==='boss'?'triangle':'sine';o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(end,t+len)
  v.gain.setValueAtTime(.00001,t);v.gain.exponentialRampToValueAtTime(volume,t+.01);v.gain.exponentialRampToValueAtTime(.00001,t+len);o.connect(v);v.connect(ctx.destination);o.start(t);o.stop(t+len)
@@ -243,6 +270,9 @@ document.addEventListener('click',e=>{
  let el=e.target.closest('[data-a]');if(!el||el.disabled)return
  let [act,id,sub]=el.dataset.a.split(':'),i=Number(id),j=Number(sub);unlock()
  switch(act){
+ case 'bring':save.team=[...new Set([...visitors,...save.team])].slice(0,8);save.visitors=[...new Set([...save.visitors,...visitors])];persist();party();toast('編成を更新しました');break
+ case 'backPM':if(host)host.leave();else location.assign('../');break
+ case 'show':save.show=(save.show+1)%3;persist();if(b)pauseMenu();else settings();break
  case 'home':home();break
  case 'close':close();break
  case 'settings':settings();break
@@ -250,7 +280,7 @@ document.addEventListener('click',e=>{
  case 'audio':case 'sound':save.sound=!save.sound;unlock();tone('up');persist();if(b)pauseMenu();else settings();break
  case 'export':download();break
  case 'import':$('file').click();break
- case 'confirmImport':if(queueImport){save=queueImport;queueImport=null;persist();home();toast('復元しました')}break
+ case 'confirmImport':if(queueImport){save=queueImport;save.visitors=[...new Set([...save.visitors,...visitors])];queueImport=null;persist();home();toast('復元しました')}break
  case 'start':case 'new':start(i,sub,act==='new');break
  case 'resume':if(save.run)openBattle(save.run);break
  case 'worlds':worldSelect(id);break
@@ -294,11 +324,11 @@ function loop(ms){
  now+=dt
  if(view==='home'){paintHome(now);return}
  if(!b||finished)return
- if(banner){banner.t+=dt;if(banner.t>=banner.d){fx('burst',280,330,banner.c,210);banner=null}}
+ if(banner){banner.t+=dt;if(!banner.hit&&banner.t>=banner.d*.56){banner.hit=true;tone('impact');if(save.show!==2)shake=.24}if(banner.t>=banner.d){fx('burst',280,330,banner.c,210);banner=null}}
  else if(b.state==='fight'){
  accum+=dt*save.speed
  while(accum>=1/60&&b.state==='fight'){tick(b,1/60,fx);accum-=1/60}
- if(b.state==='prep'){if(b.mode==='boss'){let w=b.wave;b.w=w;b.map=maps[w];image('m'+b.map);for(let u of b.hero)[u.x,u.y]=grounds[b.map].pads[u.pad]}autoTime=b.auto?5:0;persist();hud()}
+ if(b.state==='prep'){if(b.mode==='boss'){let w=b.wave;b.w=w;b.map=maps[w];image('t'+b.map);setLayout(b)}autoTime=b.auto?5:0;persist();hud()}
  if(b.state==='over'){paintBattle(b,now,dt);finish();return}
  if(now-lastSave>3){persist();lastSave=now}
  }else if(autoTime>0){autoTime-=dt;if(autoTime<=0)wave()}
@@ -307,7 +337,9 @@ function loop(ms){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&b&&!finished){persist();if(modal.hidden&&b.state==='fight')pauseMenu()}})
 window.addEventListener('pagehide',()=>{if(b&&!finished)persist()})
-;['m1','m0','c0','c1','c2','c3','foes'].forEach(image)
+;['m1','t0','forts','foes'].forEach(image)
+liveCast.atlas.decode().then(portraits).catch(()=>toast('本編の画像を再読み込みしてください'))
+window.defenseSuspend=()=>{if(b&&!finished)save.run=b;persist();soundCtx?.close()}
 home();if(badSave)toast('保存情報を確認できませんでした')
 requestAnimationFrame(loop)
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(reg=>offline=reg.scope===new URL('./',location.href).href).catch(()=>{})
