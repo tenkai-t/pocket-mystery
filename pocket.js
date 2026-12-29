@@ -199,7 +199,13 @@ window.Pocket=(()=>{
  .pm-caption{color:#895341;font-weight:bold;letter-spacing:1px;font-size:13px;margin:4px 0 8px}
  .pm-card{background:#f6e8cc;border-radius:10px;padding:10px 13px;margin:9px 0;white-space:pre-line}
  #handbook textarea,#handbook input:not([hidden]),#handbook select{font:inherit;font-size:16px;box-sizing:border-box;padding:9px;border-radius:10px;width:100%;margin:6px 0;border:1px solid #9e7b6e;background:white;color:#342850}
- .pm-pad{width:100%;touch-action:none;border-radius:8px}.pm-pic{display:block;width:100px;margin:8px auto;image-rendering:pixelated}.pm-pic.zoom{width:100%}
+ .pm-pad{width:100%;touch-action:none;border-radius:8px}
+ .pm-tv{background:linear-gradient(160deg,#2b2350,#171233);border:4px solid #4a3a6e;border-radius:14px;padding:16px 14px 12px;margin:4px 0 10px;color:#fff;box-shadow:inset 0 0 24px #00000088}
+ .pm-tv-badge{display:inline-block;background:#d8505e;color:#fff;font-weight:bold;font-size:12px;border-radius:6px;padding:2px 10px;margin-bottom:8px}
+ .pm-tv-head{font-size:19px;font-weight:bold;line-height:1.55;min-height:88px}
+ .pm-tv-meta{font-size:12px;color:#b9aede;margin-top:8px;text-align:right}
+ .pm-tv-list{display:grid;gap:4px;margin-top:8px}
+ #handbook .pm-tv-item{text-align:left;font-size:13px;min-height:38px}.pm-pic{display:block;width:100px;margin:8px auto;image-rendering:pixelated}.pm-pic.zoom{width:100%}
  #pm-pin{position:absolute;top:7px;left:6%;width:21%;border:2px solid #ffd580;box-shadow:0 2px 8px #25154377;image-rendering:pixelated}#pm-pin.zoom{width:64%}
  #pmtip{position:fixed;bottom:11dvh;left:50%;transform:translateX(-50%);width:max-content;max-width:80vw;border:2px solid #ecc47a;background:#34254b;color:white;z-index:9999;padding:10px 16px;border-radius:12px;pointer-events:none;font-size:14px}
  #modeRow,#stgTabs{flex-wrap:wrap}#stgTabs button{min-width:38%;padding:7px 2px}#titleScr{overflow-y:auto}
@@ -611,7 +617,7 @@ window.Pocket=(()=>{
   tick()
  }
  function wardrobe(c=room.mem[0]){
-  view('衣装と仲間');let s=el('select');body.append(s);
+  view('仲間');let s=el('select');body.append(s);
   for(const id of ALL7.filter(k=>k!=='shiratuki'||shiraUnlocked()))s.add(new Option(NAMES2[id],id,false,c===id));s.onchange=()=>wardrobe(s.value);
   let i=ALL7.indexOf(c),guest=Cast.guests[c],bday=guest?.birthday||String(i+1).padStart(2,'0')+'-'+String((i*7)%26+1).padStart(2,'0'),gift=dayKey().endsWith(bday);
   let card=put(null,'pm-card');card.append(charIcon(c));put('きずな '+EX.stats[c].b+'　誕生日 '+bday.replace('-','月')+'日','line',card);
@@ -621,12 +627,59 @@ window.Pocket=(()=>{
   let h=btn('星の実を贈る　× '+book.fruit,()=>{book.fruit--;addStat(c,'b',3);saveEx();save();wardrobe(c);sfx('ok')});h.disabled=!book.fruit;
   btn('一緒にお話しする',()=>{let c2=room.mem.find(k=>k!==c)||'ribbon',t=NAMES2[c]+'「'+(guest?.line||['あの石板、何かの地図みたい。','雲の上に小さな島が見えたよ。','時計の針を直してみたいな。','甘い匂いがする…おやつかな？','星の道を照らしてあげる。','雪のお城を作ろうよ。','炎の色が変わったよ！','砂を払うと何か読めそう。','影がもうひとつあるよ。','水の音、聞こえる？','風の向きが変わったね。','十三番目の星を見たことがある？'][i])+'」';
    let line=t+'\n'+NAMES2[c2]+'「'+(EX.stats[c].b>=15?'今度はふたりで秘密の場所へ行こうね。':'次の探検も一緒に行こう！')+'」';if(EX.stats[c].b>=15)record(NAMES2[c]+'の約束',line);log(line);put(line,'pm-card',card)});
-  if(!D.chars[c].items?.wizard)return put('この仲間は専用の衣装で冒険します。');
-  let grid=put(null,'pm-grid');for(let [j,it] of D.items.entries()){
-   let need=[0,8,1,2,0,0,3,4,5][j],eq=S.cur[c]?.[it.slot]===it.id;let b=btn(it.name+(eq?' ✓':totalClear()<need?'（'+need+'面）':''),()=>{
-    (S.cur[c]??={})[it.slot]=eq?null:it.id;persist();delete icrop[c];renderLeaders();wardrobe(c)
-   },grid,eq?'sel':'');b.disabled=!eq&&totalClear()<need;b.prepend(thumb(c,it.id))
+ }
+ const NEWS_CATS=[['主要','cat0'],['社会','cat1'],['経済','cat5'],['スポーツ','cat7'],['科学','cat3'],['暮らし','cat2']];
+ let newsMem=null;
+ const fmtClock=ts=>{const d=new Date(ts);return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};
+ function fmtNewsTime(s){let m=String(s||'').match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);if(m)return +m[2]+'/'+ +m[3]+' '+m[4]+':'+m[5];
+  let d=new Date(s);return isNaN(d)?'':(d.getMonth()+1)+'/'+d.getDate()+' '+fmtClock(d)}
+ async function fetchNews(){
+  const lists=await Promise.all(NEWS_CATS.map(async([label,cat])=>{
+   try{
+    const r=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent('https://www.nhk.or.jp/rss/news/'+cat+'.xml'));
+    const d=await r.json();
+    return d.status==='ok'?d.items.slice(0,2).map(it=>({cat:label,title:it.title,link:it.link,at:it.pubDate})):[];
+   }catch(e){return[]}
+  }));
+  const items=[],seen=new Set();
+  for(let i=0;i<2;i++)for(const list of lists){const it=list[i];if(it&&!seen.has(it.title)){seen.add(it.title);items.push(it)}}
+  if(items.length)return items;
+  try{
+   const r=await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent('https://www.nhk.or.jp/rss/news/cat0.xml'));
+   const xml=new DOMParser().parseFromString(await r.text(),'text/xml');
+   return [...xml.querySelectorAll('item')].slice(0,10).map(n=>({cat:'主要',title:n.querySelector('title')?.textContent||'',link:n.querySelector('link')?.textContent||'',at:n.querySelector('pubDate')?.textContent||''})).filter(it=>it.title);
+  }catch(e){return[]}
+ }
+ function tvNews(){
+  view('テレビ');
+  const screen=put(null,'pm-tv');
+  const badge=put('','pm-tv-badge',screen),head=put('ニュースを読み込んでいます…','pm-tv-head',screen),meta=put('NHKニュース','pm-tv-meta',screen);
+  const nav=row();btn('◀ 前のニュース',()=>show(idx-1),nav);btn('次のニュース ▶',()=>show(idx+1),nav);
+  btn('くわしく見る（NHK）',()=>{if(items[idx]?.link)window.open(items[idx].link,'_blank','noopener')});
+  const list=put(null,'pm-tv-list');
+  let items=[],idx=0,timer=null,stamp=0;
+  function show(i){
+   if(!items.length)return;
+   idx=(i+items.length)%items.length;const it=items[idx];
+   badge.textContent=it.cat;head.textContent=it.title;
+   meta.textContent='NHKニュース　'+fmtNewsTime(it.at)+(stamp?'　（'+fmtClock(stamp)+'時点）':'');
+   [...list.children].forEach((b,j)=>b.classList.toggle('sel',j===idx));
+   clearTimeout(timer);timer=setTimeout(()=>{if(modal.open&&screen.isConnected)show(idx+1)},5000);
   }
+  function fill(data,at){
+   items=data;stamp=at||0;list.replaceChildren();
+   items.forEach((it,i)=>btn(it.cat+'　'+it.title,()=>show(i),list,'pm-tv-item'));
+   show(0);
+  }
+  (async()=>{
+   const now=Date.now();
+   if(newsMem&&now-newsMem.at<600000)return fill(newsMem.items,0);
+   try{const c=JSON.parse(localStorage.getItem('pm_news_cache')||'null');if(c&&now-c.at<600000){newsMem=c;return fill(c.items,0)}}catch(e){}
+   const fresh=await fetchNews();
+   if(fresh.length){newsMem={at:now,items:fresh};try{localStorage.setItem('pm_news_cache',JSON.stringify(newsMem))}catch(e){}return fill(fresh,0)}
+   try{const c=JSON.parse(localStorage.getItem('pm_news_cache')||'null');if(c?.items?.length)return fill(c.items,c.at)}catch(e){}
+   badge.textContent='お知らせ';head.textContent='ニュースを取得できませんでした。電波の良いところで、もう一度テレビをつけてみてね。';meta.textContent='';
+  })();
  }
  function furnishing(g,i,x,y,t){
   g.save();g.translate(Math.round(x),Math.round(y));let b=(c,x,y,w,h)=>R_(g,c,x,y,w,h),brown='#764455',gold='#efbb64',dk='#352647',z=Math.sin(t/360);
@@ -660,12 +713,13 @@ window.Pocket=(()=>{
  document.head.append(el('style','#pmFloors button{font-size:13px;padding:10px 3px;white-space:nowrap}.pm-grid button canvas{display:block;max-height:36px;margin:auto}#pmInfo{margin-top:6px}'));
  const brownLine='#74443d';
  boots.push(()=>{
+  if(Object.keys(S.cur).length||Object.keys(S.slots||{}).length){S.cur={};S.slots={};persist();for(const c in icrop)delete icrop[c];renderLeaders()}
   book.decor??={};book.plot??={};book.fruit??=0;
   let tabs=el('div',null,'tabs');tabs.id='pmFloors';roomCv.before(tabs);
-  ['１階','２階','庭・畑'].forEach((t,i)=>btn(t,()=>changeFloor(i),tabs,i===0?'on':''));btn('衣装・お話',()=>wardrobe(),tabs);
+  ['１階','２階','庭・畑'].forEach((t,i)=>btn(t,()=>changeFloor(i),tabs,i===0?'on':''));btn('仲間・お話',()=>wardrobe(),tabs);
   let info=el('div',null,'lab');info.id='pmInfo';roomCv.after(info);
   let a=btn('家具を選ぶ',catalogue,$('memBtn').parentNode);a.id='annex';a.hidden=true;
-  pages.push(['限定家具',catalogue],['衣装と仲間',()=>wardrobe()],['星の菜園',garden]);
+  pages.push(['限定家具',catalogue],['仲間',()=>wardrobe()],['星の菜園',garden]);
   let draw=roomDraw;roomDraw=()=>floor?annexDraw():draw();
   for(let type of ['pointerdown','pointerup','pointermove','pointercancel'])roomCv.addEventListener(type,e=>{
    if(!floor)return;e.stopImmediatePropagation();let r=roomCv.getBoundingClientRect(),x=(e.clientX-r.left)*384/r.width,y=(e.clientY-r.top)*336/r.height;
@@ -674,6 +728,11 @@ window.Pocket=(()=>{
    if(type==='pointermove')book.decor[activePiece]=[Math.max(32,Math.min(352,x-dragPiece[0])),Math.max(78,Math.min(324,y-dragPiece[1]))];
    if(type==='pointerup'||type==='pointercancel'){let tap=Math.hypot(x-dragPiece[2],y-dragPiece[3])<8;dragPiece=null;save();
     if(tap){sfx('pick');if(activePiece===3){book.clock=true;record('振り子時計の裏',clockClue);save();tip('時計の裏の暗号を探偵手帳に写したよ')}else tip(decor[activePiece][1]+'　✦　'+AREAS[decor[activePiece][0]].name)}}},true);
+  roomCv.addEventListener('pointerdown',e=>{
+   if(floor||mode!=='room'||!$('editUI').hidden)return;
+   const[lx,ly]=evPos(e),it=hit(lx,ly);
+   if(it&&it.t==='tv'){e.stopImmediatePropagation();e.preventDefault();sfx('pick');tvNews()}
+  },true);
   api.floor=changeFloor;api.dress=wardrobe;api.garden=garden;api.catalogue=catalogue;
  });
 
