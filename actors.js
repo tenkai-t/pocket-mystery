@@ -37,16 +37,16 @@ const Cast=(()=>{
  const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
  // Eye centers (front, profile, celebration, ability), hip split and leg length.
  const eyes=[
- [[55,52],[70,51],[55,47],[62,49]],
- [[58,50],[70,51],[60,46],[53,48]],
- [[56,51],[68,51],[57,47],[63,49]],
- [[54,50],[68,50],[56,46],[56,47]],
- [[52,48],[66,46],[58,45],[61,47]],
+ [[55,52],[70,51],[58,41],[62,49]],
+ [[58,50],[70,51],[58,45],[53,48]],
+ [[56,51],[68,51],[58,44],[63,49]],
+ [[54,50],[68,50],[62,43],[56,47]],
+ [[52,48],[66,46],[61,45],[61,47]],
  [[56,59],[68,60],[72,70],[44,68],[74,83],[75,72]],
  [[55,62],[65,61],[54,56],[55,59]],
  [[56,49],[69,49],[61,45],[65,47]],
  [[55,48],[65,48],[57,45],[60,47]],
- [[57,50],[68,50],[55,46],[50,48]],
+ [[57,50],[68,50],[55,48],[50,48]],
  [[56,50],[70,49],[56,47],[54,49]],
  [[56,50],[69,50],[57,46],[55,48]]
  ];
@@ -56,7 +56,7 @@ const Cast=(()=>{
  function outfit(g,c,e,i,r,dx,dy){
   if(guests[c]||(!e.head&&!e.face&&!e.neck))return;
   const d=D.chars[c],side=r===1,back=r===2,sleep=r===4;
-  const [ex,ey]=eyes[i][back?0:r===3?2:r===5?3:r>5?r-2:r]||eyes[i][0];
+  const [ex,ey]=r===8?prepEyes[i]:eyes[i][back?0:r===3?2:r===5?3:r>5?r-2:r]||eyes[i][0];
   g.save();g.translate(dx,dy);
   if(sleep){g.translate(i===6?69:i===5?68:70,i===5?83:81);g.rotate(.29)}
   for(const slot of ['neck','face','head']){
@@ -68,6 +68,8 @@ const Cast=(()=>{
    let x=sleep?0:ex,y=sleep?0:ey;
    if(slot==='neck'){
     x+=sleep?-13:side?-5:0;y+=sleep?6:i===6?11:i===5?14:16;
+    // When the fox bows, the collar sits behind the chin, above the paws.
+    if(i===5&&(r===6||r===7)){x-=14;y=ey+4}
     if(id==='chain')y+=2
    }else if(slot==='head'){
     x+=side?-8:0;y-=id==='wizard'?21:i===6?17:i===5?19:26;
@@ -97,11 +99,11 @@ const Cast=(()=>{
  function accent(g,i,r,f,dy){
   if(r===4){
    g.fillStyle='#725387';
-   const x=85+f*2,y=48-f*4;
+   const x=84+f*2,y=33-f*4;
    ['11111','00010','00100','01000','11111'].forEach((row,j)=>[...row].forEach((c,k)=>{if(c==='1')g.fillRect(x+k*2,y+j*2,2,2)}));return
   }
-  if(r!==3&&r!==5)return;
-  const color=r===3?'#f9bc4e':colors[i];
+  if(r!==3&&r!==5&&!(i===7&&r===8))return;
+  const color=r!==5?'#f9bc4e':colors[i];
   if(r===5&&i>=12){
    const phase=f-2;
    const symbols=[
@@ -116,7 +118,7 @@ const Cast=(()=>{
    const x=i===15?87-phase*3:i===17?10+phase:9+phase*2,y=64-phase*9;
    g.fillStyle=color;
    motif.forEach((row,j)=>[...row].forEach((p,k)=>{if(p==='1')g.fillRect(x+k*2,y+j*2,2,2)}));
-   if(i===14)spark(g,81,78+dy,'#ffbf56',phase+1);
+
    if(i===15)spark(g,22+phase*2,24+dy+phase*4,'#c6ffff',3);
   }
   for(let j=0;j<(r===5&&i<12?6:3);j++){
@@ -133,19 +135,77 @@ const Cast=(()=>{
    }
   }
  }
+ // Cut at a joint on the current tile. The inner strip at the pivot is
+ // retained as an overlap, so the moving part stays connected to its base.
+ const layer=canvas(W,126),part=layer.getContext('2d');
+ const under=canvas(W,126).getContext("2d");
+ function pivot(g,points,x,y,angle,tx=0,ty=0){
+  if(!angle&&!tx&&!ty)return;
+  part.clearRect(0,0,W,126);
+  part.save();part.translate(0,22);part.beginPath();
+  for(let j=0;j<points.length;j+=2)part.lineTo(points[j],points[j+1]);
+  part.closePath();part.clip();part.drawImage(g.canvas,0,-22);part.restore();
+  // Retain interior pixels along moving seams, excluding the outer outline.
+  under.clearRect(0,0,W,126);under.drawImage(layer,0,0);
+  under.save();under.globalCompositeOperation='destination-in';
+  for(const [u,v] of [[2,0],[-2,0],[0,2],[0,-2]])under.drawImage(g.canvas,u,v);
+  under.restore();
+  g.save();g.globalCompositeOperation='destination-out';g.drawImage(layer,0,-22);
+  g.globalCompositeOperation='source-over';if(!tx&&!ty)g.drawImage(under.canvas,0,-22);
+  g.drawImage(layer,x-5,y+17,10,10,x-5,y-5,10,10);
+  g.translate(x+tx,y+ty);g.rotate(angle);g.drawImage(layer,-x,-22-y);g.restore()
+ }
+ // Stance lasts for half a cycle. The far paw passes under the belly
+ // opposite the near one, in a diagonal trot. The head stays level.
+ function trot(g,blit,f,dy){
+  const cut=90;
+  blit(0,0,W,cut,0,dy);
+  blit(0,cut,38,10,0,dy);
+  for(const far of [true,false])for(const fore of [false,true]){
+   const p=(f+(fore===far?0:4))%8;
+   const x=fore?53:38,w=fore?14:12,h=10-dy-[0,2,4,2,0,0,0,0][p]-(far?1:0);
+   const shift=[-4,-2,0,3,4,2,0,-2][p]+(far?2:-1);
+   for(let j=0;j<h;j++){
+    const sy=cut+Math.floor(j*10/h);
+    blit(x,sy,w,1,Math.round(shift*(j+1)/h),cut+dy+j-sy)
+   }
+  }
+ }
+ function gait(g,i,r,f,dx,dy){
+  if(i===5||i===6)return;
+  const s=[1,.68,0,-.68,-1,-.68,0,.68][f];
+  if(r===1){
+   if(i===15)pivot(g,[51,76,61,76,61,87,51,87],56,76,-.2*s);
+   if(i===16)pivot(g,[49,84,71,83,78,92,64,93,51,91],60,84,.045*s);
+   return
+  }
+  // Alternate shoulder swing with the opposite supporting leg. Do not
+  // break a two-handed grip, the skirt edge or a staff that meets the floor.
+  if([1,2,5,6,9,10,14,17].includes(i))return;
+  for(let side of [-1,1]){
+   if((i===0||i===7||i===8)&&side===(r===0?-1:1))continue;
+   const x=56+dx+side*(i===4?17:14),y=dy+64;
+   const edge=x+side*10;
+   pivot(g,[x,y,edge,y,edge+side*5,y+15,x+side*4,y+21,x-side*3,y+15],x,y,.035*s,0,Math.round(side*s))
+  }
+ }
+ function mirror(c,a){
+  return a.endsWith('_side')||a==='sleep'||(c==='kohaku'||c==='astra')&&(a==='walk'||a==='idle')||c==='kohaku'&&a==='joy'
+ }
  // A single boot is visible in each standing profile. Animate two overlapping
  // copies below the hem, leaving the conductor's lamp in front of both.
- const boots=[[58,72,95],[53,71,93],[62,69,93],[54,67,95],[53,66,94],[57,71,94]];
+ const boots=[[58,72,95],[53,71,93],[62,69,93],[54,67,94],[53,66,94],[57,71,94]];
  function profileStep(blit,i,f,dy){
-  const [l,r,y]=boots[i-12],length=BASE-y;
+  const [l,r,y]=boots[i-12],sole=BASE-y;
   blit(0,0,W,y,0,dy);
   for(let k=0;k<2;k++){
-   const phase=(f+4*k)%8,shift=[-6,-3,2,6,6,3,-2,-6][phase],lift=[0,2,3,2,0,0,0,0][phase];
-   const h=length-lift-dy;
-   for(let j=0;j<h;j++){
-    const sy=y+Math.floor(j*length/h);
-    blit(l,sy,r-l,1,Math.round(shift*Math.min(1,(j+1)*2/h)),y+dy+j-sy)
-   }
+   const phase=(f+4*k)%8,reach=i===15||i===16?7:6;
+   const shift=Math.round(reach*[-1,-.7,0,.75,1,.5,0,-.5][phase]);
+   const lift=[0,2,3,2,0,0,0,0][phase];
+   // Keep the shoe and its dark sole intact. Extend the ankle under the hem.
+   const offset=-lift-(k?0:1),join=Math.max(0,offset-dy);
+   for(let j=0;j<join;j++)blit(l,y,r-l,1,Math.round(shift*(j+1)/(join+1)),dy+j);
+   blit(l,y,r-l,sole,shift,offset)
   }
   if(i===14)blit(49,82,13,18,0,dy)
  }
@@ -165,7 +225,7 @@ const Cast=(()=>{
   for(let foot=0;foot<2;foot++){
    const phase=(f+4*foot)%8,lift=[0,1,4,3,0,0,0,0][phase],x=foot?mid:left,w=foot?right-mid:mid-left;
    const step=lift?(foot?1:-1):0;
-   const shift=r===1?(foot?-1:1)*[-2,1,5,3,-2,1,5,3][f]:step;
+   const shift=r===1?[-4,-2,0,3,5,3,0,-2][phase]:step;
    const len=hip[3]+Math.abs(dy)-lift;
    for(let q=0;q<len;q++){
     const sy=cut+Math.floor(q*hip[3]/len),sx=dx+Math.round((shift-dx)*Math.min(1,(q+1)*1.65/len));
@@ -210,33 +270,196 @@ const Cast=(()=>{
   g.drawImage(body,0,0);
   if(r===1)wing(l,52,72,-1)
  }
- // Bounds of the open eyes. Preserve bangs, asymmetric fringes and animal muzzles.
- const lids=[
-  [47,8,43,59],[45,8,46,62],[47,8,43,60],[46,8,42,59],[44,8,39,57],
-  [55,7,45,61],[58,7,47,60],[45,8,42,60],[43,8,58],[47,8,44,61],
-  [46,9,43,60],[45,9,42,60],
-  [51,8,43,61],[48,9,43,61],[48,8,41,59],[49,10,45,61],[45,9,43,59],[46,9,44,60]
+ // The witch's eight-pixel eye: curved outer lash, shaded sclera, dark pupil,
+ // three lighter rows of iris. Smaller masks keep the fox and bird muzzles clear.
+ // [left x, top, right x, top] in each tile; a missing eye is covered by hair.
+ const faces=[
+ [[43,47,59,47],[66,46],[51,47,67,46]],
+ [[46,45,62,45],[68,47],[43,46,59,45]],
+ [[43,47,60,47],[65,48],[51,46,67,46]],
+ [[42,46,59,46],[66,47],[42,46,59,46]],
+ [[39,44,57,44],[62,43],[47,43,63,43]],
+ [[45,55,61,55],[66,58],[45,67,57,64]],
+ [[47,58,60,58],[63,58],[46,56,59,56]],
+ [[42,45,60,45],[59,44],[47,45,64,45]],
+ [[58,43],[64,42],[62,42]],
+ [[44,47,61,47],[65,44],[41,45,57,45]],
+ [[42,46,60,46],[67,46],[44,45,60,44]],
+ [[42,45,60,45],[66,43],[41,42,57,41]],
+ [[43,50,61,50],[69,50],[37,50,56,47]],
+ [[43,48,61,48],[69,48],[48,49,65,46]],
+ [[41,48,60,48],[67,49],[43,48,62,45]],
+ [[46,49,62,49],[69,50],[50,50,66,52]],
+ [[43,45,59,45],[68,45],[45,48,60,47]],
+ [[44,46,60,46],[70,47],[46,44,61,41]]
  ];
- function blink(g,id){
-  const [y,h,...xs]=lids[id],animal=id===5||id===6;
-  for(const x of xs){
-   const w=animal?5:id>=15?9:8;
-   g.fillStyle=animal?(id===5?'#fff5ef':'#ffead1'):'#ffe7d9';
-   g.fillRect(x,y,w,h);
-   // Continue the fringe above the wide lashes through the blink.
-   if(id>=15){
-    const fringe=id===15?[3,2,1,0]:[2,1,0,0];
-    const inward=x===xs[0]?1:-1;
-    for(let j=0;j<fringe.length;j++){
-     const px=x+(inward>0?w-1-j:j);
-     if(fringe[j])g.drawImage(atlas,id*W+px,y-1,1,1,px,y,1,fringe[j])
-    }
+ const irises=['a4af95','d79a91','a5add4','ac92b6','9dad87','9eb2da','c98961','a0a9c5','a795bc',
+  'a2abc6','e49562','e6a56b','ab85cd','91bcb1','9696cd','89acca','cf8976','b491d2'];
+ const eyeTiles=new Map();
+ function eyeTile(i,side,closed){
+  const key=i+'-'+side+'-'+closed;
+  if(eyeTiles.has(key))return eyeTiles.get(key);
+  const pet=i===5||i===6;
+  const cv=canvas(pet?5:side?6:8,pet?7:8),p=cv.getContext('2d');
+  const iris=irises[i].match(/../g).map(v=>parseInt(v,16));
+  const palette=['#ffeadc','#efd0c3','#a37775','#65374b','#391c34','#512e46','#624258','#b49ba4','#e9d8d4'];
+  for(let t of [.27,.62,.88,1])palette.push('rgb('+iris.map((v,k)=>Math.round(v*t+[52,28,53][k]*(1-t))).join(',')+')');
+  const mask=closed?(pet?['.....','.....','.....','.....','4...4','.444.','.....']:side?
+   ['......','......','......','......','4....4','.4444.','......','......']:
+   ['........','........','........','........','4......4','.444444.','........','........']):
+   pet?['.343.','34443','45554','45554','39993','2aaa2','.bbb.']:side?
+   ['.34443','344444','579993','786663','089996','08aaa7','08bbb7','..ccc.']:
+   ['.2344443','34444444','45765555','37865556','27899999','108baaaa','100cbbbb','...0ccc1'];
+  mask.forEach((row,y)=>[...row].forEach((v,x)=>{
+   if(v!=='.'){p.fillStyle=palette[parseInt(v,16)];p.fillRect(x,y,1,1)}
+  }));
+  eyeTiles.set(key,cv);return cv
+ }
+ function gaze(g,i,r,closed){
+  const side=r===1,points=faces[i][side?1:r===5?2:0],pet=i===5||i===6;
+  const eye=eyeTile(i,side,closed);
+  for(let j=0;j<points.length;j+=2){
+   const x=points[j],y=points[j+1],w=eye.width,h=eye.height;
+   g.save();g.translate(x,y);
+   // Trim the straight lashes from the old portraits without clearing the fringe.
+   if(i>=12){
+    g.fillStyle='#ffe6d8';
+    g.fillRect(-1,0,w+2,2);g.fillRect(0,2,w,h-1);
+    if(i===15||side)g.fillRect(1,h,w-2,2)
    }
-   g.fillStyle='#512940';g.fillRect(x+1,y+h-3,w-2,2);
-   g.fillRect(x,y+h-4,1,2);g.fillRect(x+w-1,y+h-4,1,2)
+   if(closed){
+    g.fillStyle=pet?(i===5?'#fff5ef':'#ffead1'):'#ffe7d9';g.fillRect(0,0,w,h);
+    if(!pet)g.fillRect(-1,1,w+2,2)
+   }
+   if(j===2||i===8&&!side){g.translate(w,0);g.scale(-1,1)}
+   g.drawImage(eye,0,0);
+   g.restore()
   }
  }
-
+ // The final atlas row is the anticipation and landing pose. Row 6 is
+ // reserved for the fox's bow and crouch (logical poses 6 and 7).
+ const prepEyes=[[56,62],[56,61],[56,61],[56,60],[53,59],[],[56,63],[60,59],[58,58],[55,59],[55,59],[56,59]];
+ const jump=[[0,0,-5,-13,-11,-4,0,0],[0,0,-7,-14,-10,-3,0,0],[0,0,-2,-5,-5,-2,0,0],
+  [0,0,-9,-17,-12,-5,0,0],[0,0,-5,-9,-8,-3,0,0],[],[0,-1,-9,-17,-20,-14,-5,0],
+  [0,0,-1,-2,-2,-1,0,0],[0,0,-4,-10,-9,-4,0,0],[0,0,-6,-12,-9,-3,0,0],
+  [0,0,-4,-8,-8,-3,0,0],[0,0,-7,-14,-12,-6,0,0],[0,0,-2,-5,-5,-3,0,0],
+  [0,0,-6,-10,-3,-7,0,0],[0,0,-4,-9,-9,-4,0,0],[0,0,-8,-13,-9,-2,0,0],
+  [0,0,-2,-4,-4,-2,0,0],[0,0,-3,-8,-8,-4,0,0]];
+ function celebration(i,f){
+  if(i===5)return [[7,6,3,3,3,7,6,7][f],[0,-3,-3,0,3,3,1,0][f],[0,0,-10,-21,-14,-2,0,0][f]];
+  if(i===7)return [[0,8,8,8,8,8,8,0][f],0,jump[i][f]];
+  const dx=i===13?[0,-1,-3,-2,0,3,1,0]:i===11?[0,-2,-4,0,3,4,1,0]:[0,0,0,0,0,0,0,0];
+  return [[0,8,3,3,3,3,8,0][f],dx[f],jump[i][f]]
+ }
+ // Breath only raises the shoulders; keep the ground and bedside props still.
+ function rest(blit,i,dy){
+  const cut=[86,87,86,88,85,88,84,89,86,79,87,86,88,88,88,86,87,87][i];
+  const right=i===14?85:W;
+  blit(0,0,right,cut,0,dy);
+  if(dy<0)blit(0,cut,right,-dy,0,dy);
+  blit(0,cut,right,H-cut);
+  if(right<W)blit(right,0,W-right,H)
+ }
+ // The ends of the hair, clothing and feathers lag behind the torso.
+ // Coordinates are local to the body, never the equipped items.
+ function follow(g,i,r,f,walk,dx,dy){
+  const s=[0,.65,1,.55,0,-.65,-1,-.55][f]*(walk?1:.65);
+  if(!s||r>2&&r!==4)return;
+  const move=(points,x,y,a)=>pivot(g,points.map((v,k)=>v+(k%2?dy:dx)),x+dx,y+dy,a*s);
+  if(r===4){
+   if(i===5)move([0,54,43,54,41,74,30,89,0,89],35,78,.09);
+   if(i===3)move([0,48,41,48,39,74,24,84,0,84],31,75,.08);
+   return
+  }
+  if(r===0){
+   switch(i){
+    case 0:
+     move([36,28,42,0,98,0,98,35,73,29,59,33],56,29,.049);
+     move([68,77,89,77,89,100,71,100],69,78,-.12);break;
+    case 1:
+     move([13,48,30,48,35,59,40,66,40,72,13,72],31,53,.12);
+     move([80,48,100,48,100,75,72,75,77,62],82,53,.12);break;
+    case 3:
+     move([0,64,34,64,33,78,38,81,44,88,38,95,0,95],38,86,.17);
+     move([24,40,24,14,45,14,45,25,35,35],34,33,.075);
+     move([68,27,68,14,88,14,88,41,78,35],78,32,-.075);break;
+    case 4:
+     move([69,22,97,22,97,56,79,53,74,41],76,37,.085);
+     move([59,71,68,70,78,79,71,89,57,87],62,72,-.08);break;
+    case 6:
+     move([24,87,47,83,50,98,22,98],46,87,.095);
+     move([65,84,88,85,89,99,61,99],66,88,-.095);break;
+    case 10:
+     move([25,32,26,10,89,10,89,34,72,34,60,27,49,27,37,33],56,26,.047);
+     move([21,58,34,58,37,77,31,87,21,87],34,65,.075);
+     move([77,58,88,58,88,87,81,84,75,77],78,65,.075);break;
+    case 12:
+     move([35,86,49,83,48,96,32,96],45,85,.13);
+     move([64,84,77,87,80,97,64,97],66,86,-.13);break;
+    case 17:
+     move([7,53,30,52,37,77,10,77],27,54,.09);
+     move([81,51,105,51,103,77,79,77],84,54,.09);break;
+   }
+  }else if(r===1){
+   if(i===5)move([10,48,42,56,44,74,38,88,37,93,13,93],39,81,.115);
+   if(i===15)move([32,71,53,69,51,79,41,86,31,84],51,75,.15);
+   if(i===3)move([17,60,37,68,34,78,48,84,44,92,16,92],42,86,.115);
+   if(i===0)move([25,63,42,67,50,72,39,82,21,82],43,68,.09)
+  }else if(i===5)move([44,79,56,72,66,78,62,101,50,101],56,78,.113)
+ }
+ // Animate the held objects from the hand or elbow. Only the splash
+ // and magic detach from the actor; equipment stays anchored to the face.
+ function ability(g,i,f,dy){
+  const phase=f-2,a=[-1,-.4,.45,1,.3][phase];
+  const turn=(pts,x,y,t,tx=0,ty=0)=>pivot(g,pts.map((v,k)=>k%2?v+dy:v),x,y+dy,t,tx,ty);
+  switch(i){
+   case 0:turn([0,25,30,25,50,56,45,67,5,54],44,58,-.105*a);break;
+   case 1:turn([22,76,52,72,70,73,91,67,92,82,70,93,31,90],56,75,.05*a);break;
+   case 2:{
+    // Keep the tea service level on the palm.
+    const lift=[2,0,-3,-3,0][phase];
+    turn([10,46,34,46,38,56,49,63,51,75,14,76],47,68,0,0,lift);
+    for(let j=0;j<2;j++){
+     const x=28+Math.round(2*Math.sin(f+j*3)),y=46+dy+lift-3*phase-5*j;
+     g.fillStyle='#fff7eb';g.fillRect(x,y,2,5);g.fillRect(x+2,y-2,2,2)
+    }
+    break
+   }
+   case 3:turn([9,42,29,39,40,64,26,72,10,70],36,63,.135*a);break;
+   case 4:turn([0,15,38,18,38,53,31,60,4,58],34,55,.16*a);break;
+   case 7:turn([1,24,29,24,46,61,41,71,3,54],41,63,.1*a);break;
+   case 8:
+    turn([7,26,33,25,38,48,43,52,39,64,9,65],36,54,[.15,-.12,.07,-.15,.05][phase]);break;
+   case 9:{
+    // Rotate the bucket first, then let the spray clear its rim and fall.
+    const rise=[5,1,-3,-2,5][phase],x=[-4,-2,0,1,2][phase];
+    turn([75,36,109,36,109,86,80,86,73,69],75,65,.042*a,x,rise);
+    turn([61,55,73,56,75,69,70,78,55,75,54,65],59,67,.12*a);
+    for(let j=0;j<3;j++){
+     const t=phase-j;if(t<0)continue;
+     const xx=79+t*6,yy=60-10*t+3*t*t+j*5+dy;
+     g.fillStyle='#4199cc';g.fillRect(xx,yy,4,5);
+     g.fillStyle='#ddffff';g.fillRect(xx,yy,3,2)
+    }
+    break
+   }
+   case 10:turn([64,49,106,36,107,66,76,71],72,61,-.08*a);break;
+   case 11:
+    turn([21,66,51,65,64,68,93,72,92,91,64,92,61,84,54,84,46,92,18,86],56,73,.115*a);
+    turn([17,48,44,55,47,63,18,65],44,60,.16*a);break;
+   case 12:
+    turn([76,25,105,22,105,54,81,55,76,47],84,46,.11*a,0,[3,0,-4,-6,-2][phase]);
+    turn([17,84,43,75,47,94,26,96],42,81,.12*a);
+    turn([64,76,83,81,75,96,62,90],65,82,-.13*a);break;
+   case 13:turn([67,53,96,32,102,51,78,72],74,64,.12*a);break;
+   case 14:
+    turn([71,61,91,62,92,90,72,90],78,64,.14*a);
+    spark(g,81-Math.round(a*2),78+dy,'#ffbf56',2+phase%3);break;
+   case 15:turn([6,19,26,19,36,51,40,60,33,64,14,57],34,59,.165*a);break;
+   case 16:turn([29,59,80,58,81,85,35,85],54,75,.049*a,0,Math.round(-2*a));break;
+   case 17:turn([66,28,96,24,97,60,72,62,66,53],74,58,.105*a,0,Math.round(-2*a));break
+  }
+ }
  function render(c,action,frame){
   const id=ids.indexOf(c),pet=D.chars[c].kind==='k',e=S.cur[c]||{};
   const f=frame%D.chars[c].anims[action].length,key=[c,e.head,e.face,e.neck,action,f].join('|');
@@ -247,34 +470,44 @@ const Cast=(()=>{
   const walk=action.startsWith('walk'),idle=action.startsWith('idle'),bird=c==='astra';
   let dx=0,dy=0;
   if(action==='sleep'){
-   r=4;dy=[0,-1,-2,-1,0,0][f]
+   r=4;dy=(id===5||id===3?[0,-1,-2,-2,-1,0]:id===7||id===12?[0,0,-1,-1,-1,0]:[0,-1,-2,-1,0,0])[f]
   }else if(action==='joy'){
-   r=f>=2&&f<=5?3:0;dy=[0,2,-8,-15,-12,-5,2,0][f]
+   [r,dx,dy]=celebration(id,f)
   }else if(action==='special'){
    r=f>=2&&f<=6?5:0;dy=pet?[0,2,-4,-10,-13,-10,-4,0][f]:[0,2,0,-1,-2,-1,0,0][f]
   }else if(walk){
    dy=bird?[-3,-5,-8,-10,-9,-6,-4,-3][f]:[0,-1,-2,-1,0,-1,-2,-1][f];
    dx=r===1||bird?0:[0,1,1,1,0,-1,-1,-1][f]
   }else dy=[0,-1,-2,-1,0,0,0,-1][f];
-  if(c==='kohaku'&&action==='joy'){
-   // Bow, tuck the front paws under the chin in flight, then land on all fours.
-   r=[7,6,3,3,3,7,6,7][f];dy=[0,0,-10,-21,-14,-2,0,0][f];dx=[0,-3,-3,0,3,3,1,0][f]
-  }
+  // A page restored while the previous offline atlas is still cached.
+  if(r===8&&atlas.naturalHeight<8*H)r=0;
   const tile=canvas(W,126),g=tile.getContext('2d');
   g.imageSmoothingEnabled=false;g.translate(0,22);
-  const blit=(x,y,w,h,u=0,v=0)=>g.drawImage(atlas,(r===7?6:id)*W+x,Math.min(6,r)*H+y,w,h,x+u,y+v,w,h);
+  const blit=(x,y,w,h,u=0,v=0)=>g.drawImage(atlas,(r===7?6:id)*W+x,(r===8?7:Math.min(6,r))*H+y,w,h,x+u,y+v,w,h);
   if(bird&&(r<3||r===5)){
    g.save();g.translate(dx,dy);
    phoenix(g,r,f,walk||r===5);g.restore();
    if(f===2||f===3||f===6)spark(g,r===1?39:68,26+dy,f===3?'#f45f39':'#ffb653',f===3?2:1)
-  }else if(walk)stride(blit,id,r,f,dx,dy);
-  else if(idle||r===4){
-   const cut=r===4?88:74;
+  }else if(walk&&id===5&&r===1)trot(g,blit,f,dy);
+  else if(walk)stride(blit,id,r,f,dx,dy);
+  else if(r===4)rest(blit,id,dy);
+  else if(idle){
+   const cut=74;
    blit(0,0,W,cut,0,dy);
    if(dy<0)blit(0,cut,W,-dy,0,dy);
    blit(0,cut,W,H-cut)
   }else blit(0,0,W,H,dx,dy);
-  if(idle&&r===0&&f===5)blink(g,id);
+  if(r===0||r===1||r===5){
+   g.save();g.translate(dx,dy);gaze(g,id,r,idle&&f===5);g.restore()
+  }
+  if(r===3&&id===12){
+   // A small smile beneath Shion's closed eyes.
+   g.fillStyle='#ffe3d2';g.fillRect(52,50+dy,9,8);
+   g.fillStyle='#bd6465';g.fillRect(54,54+dy,4,1);g.fillRect(58,53+dy,2,1)
+  }
+  if(r===5)ability(g,id,f,dy);
+  if(walk||idle||r===4)follow(g,id,r,f,walk,dx,dy);
+  if(walk)gait(g,id,r,f,dx,dy);
   outfit(g,c,e,id,r,dx,dy);
   accent(g,id,r,f,dy);
   const ctx=result.cv.getContext('2d');ctx.imageSmoothingEnabled=false;
@@ -286,5 +519,5 @@ const Cast=(()=>{
   const g=target.getContext('2d');g.imageSmoothingEnabled=false;g.clearRect(0,0,target.width,target.height);
   g.drawImage(render(c,action,frame).cv,0,0,target.width,target.height)
  }
- return {install,render,preview,front,atlas,guests}
+ return {install,render,preview,front,atlas,guests,mirror}
 })();

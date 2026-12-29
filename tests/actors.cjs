@@ -55,9 +55,17 @@ async function run(){
    };
    if(shiraUnlocked())fail('Unexpected hidden character');
    // Deliberately render the locked sprite without changing unlock state.
+   if(Cast.atlas.naturalWidth!==112*18||Cast.atlas.naturalHeight!==104*8)fail('wrong atlas version');
    for(const c of ALL7){
     const d=D.chars[c],saved=S.cur[c];S.cur[c]={};
     if(animList(c).length!==9)fail(c,'missing actions');
+    const actions=animList(c).map(([name])=>name);
+    for(const j of [0,1,2,3,4,5]){
+     if(Cast.mirror(c,actions[j])!==[2,4].includes(j))fail(c,'wrong facing',actions[j])
+    }
+    for(const j of [0,2]){
+     if(check(c,actions[j],0)===check(c,actions[j],5))fail(c,'missing blink',actions[j])
+    }
     for(const [a] of animList(c)){
      const hashes=d.anims[a].map((_,i)=>check(c,a,i));
      if(new Set(hashes).size<3)fail(c,a,'static pose');
@@ -67,7 +75,7 @@ async function run(){
      for(const item of D.items){
       S.cur[c]={[item.slot]:item.id};
       if(!thumb(c,item.id).width)fail(c,item.id);
-      for(const [a] of animList(c))check(c,a,3);
+      for(const [a] of animList(c))for(const f of d.anims[a].keys())check(c,a,f);
       items++
      }
     }
