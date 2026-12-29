@@ -33,70 +33,127 @@ const mobNames='しずくスライム ふたごスライム コウモリ ゴブ�
 const traits=['群れでやって来る','倒すと二体に分裂','飛行・速い','駆け足で突進','とても頑丈','突破するとコインを盗む','ときどき姿を隠す','周囲の仲間を毒で減速','攻撃を軽減','地中を移動','近くの魔物を回復','周囲の魔物を加速','飛行・炎に強い','倒すとコインが多い','硬い装甲で攻撃を軽減','炎上を無効化']
 const modes={story:'物語',hard:'ハード',endless:'無限防衛',daily:'日替わり',puzzle:'パズル防衛',tower:'試練の塔',boss:'ボス連戦',free:'自由演習'}
 
-// Centerlines are shared by navigation, drawing, damage effects and save migration.
-const routeNames=['星のつづら折り','星環の渦','双子の街道','迷いの回廊','水門と五つの橋','二階の渡り廊下','三重の城壁','交替の分かれ道']
-const switchback=[[70,-24],[70,69],[486,69],[486,191],[70,191],[70,313],[486,313],[486,435],[70,435],[70,568],[280,568],[280,612]]
-const spiral=[[56,-24],[56,615],[502,615],[502,68],[176,68],[176,478],[380,478],[380,196],[280,196],[280,280]]
-const forks=[[62,-24],[62,55],[221,55],[221,161],[62,161],[62,269],[280,269],[280,370],[492,370],[492,478],[65,478],[65,608],[292,608]]
-const labyrinth=[[58,-25],[58,270],[170,270],[170,66],[375,66],[375,260],[486,260],[486,372],[70,372],[70,585],[191,585],[191,479],[392,479],[392,606],[480,606]]
-const bridges=[[95,-20],[95,90],[461,90],[461,235],[95,235],[95,382],[461,382],[461,532],[95,532],[95,635],[296,635]]
-const cross=[[74,-25],[74,103],[350,103],[350,360],[77,360],[77,230],[486,230],[486,503],[79,503],[79,619],[316,619]]
-const keep=[[494,-24],[494,91],[61,91],[61,218],[494,218],[494,340],[61,340],[61,473],[494,473],[494,614],[296,614]]
-const gates=[[70,-24],[70,77],[490,77],[490,195],[71,195],[71,322],[280,322],[280,444],[489,444],[489,574],[280,574],[280,622]]
-const designs=[switchback,spiral,forks,labyrinth,bridges,cross,keep,gates]
-function rounded(pts,r){
- let out=[pts[0]]
- for(let i=1;i<pts.length-1;i++){
-  let [x,y]=pts[i],near=([a,b])=>[x+Math.sign(a-x)*r,y+Math.sign(b-y)*r]
-  let [a,b]=near(pts[i-1]),[c,d]=near(pts[i+1])
-  for(let j=0;j<=6;j++){let t=j/6,u=1-t;out.push([u*u*a+2*t*u*x+t*t*c,u*u*b+2*t*u*y+t*t*d])}
- }
- return out.concat([pts.at(-1)])
+// A0..H9. Paths, targets and taps share one coordinate system.
+// The first two pads are the opening team. Pads 3 and 5 are the two high tiles.
+const COLS=8,ROWS=10,TILE=70,CELLS=COLS*ROWS
+const col=n=>n%COLS, row=n=>Math.floor(n/COLS)
+const center=n=>[(col(n)+.5)*TILE,(row(n)+.5)*TILE]
+const isCell=n=>Number.isInteger(n)&&n>=0&&n<CELLS
+const adjacent=(a,z)=>Math.abs(col(a)-col(z))+Math.abs(row(a)-row(z))===1
+function cellAt(x,y,mirror=false){
+ if(!(x>=0&&x<COLS*TILE&&y>=0&&y<ROWS*TILE))return -1
+ const c=Math.floor(x/TILE)
+ return Math.floor(y/TILE)*COLS+(mirror?COLS-1-c:c)
 }
-function lane(pts,r){
- let line=rounded(pts,r),len=0,seg=line.slice(1).map(([x,y],i)=>{let [a,b]=line[i],l=Math.hypot(x-a,y-b);len+=l;return {a,b,dx:x-a,dy:y-b,l,end:len}})
- return {line,len,seg}
+const routeNames=['星のつづら折り','星環の渦','双子の街道','迷いの回廊','水門と五つの橋','二階の渡り廊下','三重の城壁','交替の分かれ道','手づくりの道']
+const layouts=[
+ {roads:['B0 B1 G1 G3 C3 C5 F5 F7 B7 B9 E9'],
+  sites:'D2 D4 C6 F4 C2 F2 B4 E6  B2 E2 B3 E4 G4 B5 B6 D6 G7 C8 D8 E8 F8 G8 C0 D0 E0 F0',
+  water:'G5 G6'},
+ {roads:['A0 A8 H8 H1 C1 C6 F6 F3 E3'],
+  sites:'D2 D5 B4 G4 B2 F2 B6 E5  B1 B3 B5 B7 E2 G2 D3 G3 D4 E4 G5 G6 C7 D7 E7 F7 G7 D0'},
+ {roads:['A0 A1 C1 C3 A3 A5 D5 D7 H7 H9 B9','G0 G1 E1 E3 G3 G5 D5 D7 H7 H9 B9'],
+  sites:'D2 D4 C6 F4 B2 F2 C4 E6  D1 G2 D3 B4 E4 B6 F6 G6 B7 C7 B8 C8 D8 E8 F8 G8 C0 E0'},
+ {roads:['A0 A4 C4 C1 F1 F4 H4 H6 B6 B8 F8 F9'],
+  sites:'D2 D5 C5 F5 B3 G2 E3 E7  B1 B2 G1 E2 D3 G3 D4 E4 B5 E5 G5 C7 D7 F7 G7 G8 C0 D0'},
+ {roads:['B0 B1 G1 G3 A3 A5 G5 G7 B7 B9 F9'],
+  sites:'E2 C4 C6 F4 C2 F2 B4 E6  B2 E4 G4 B6 F6 C8 E8 F8 G8 C0 E0 F0 G0 A2 H3 A6 H6 H7',
+  water:'D0 D2 D4 D6 D8',bridges:'D1 D3 D5 D7 D9'},
+ {roads:['B0 B1 E1 E5 B5 B3 G3 G7 B7 B9 E9'],
+  sites:'D2 D4 C6 F4 C4 F2 B2 E6  F1 G1 C2 G2 F5 B6 D6 F6 C8 D8 E8 F8 G8 C0 D0 E0 A3 A4',
+  bridges:'E3'},
+ {roads:['G0 G4 E4 E1 B1 B6 G6 G8 C8 C9'],
+  sites:'D2 E5 C5 F3 C3 F2 C2 D7  F1 D3 C4 D4 D5 F5 G5 B7 C7 E7 F7 B8 C0 D0 E0 A3 A4 E9',
+  gates:'G2 B3 G7'},
+ {roads:['B0 B1 G1 G3 B3 B5 D5 D6 G6 G9 D9','B0 B1 G1 G3 B3 B5 D5 D6 A6 A9 D9'],
+  sites:'D2 E5 C4 F4 C2 F2 B7 F7  B2 E2 D4 E4 G4 F5 G5 C7 D7 E7 B8 C8 D8 E8 F8 C0 D0 E0'}
+]
+function parseTiles(s){
+ return s?s.split(/\s+/).map(k=>k.charCodeAt(0)-65+COLS*Number(k[1])):[]
 }
-function at(map,d){
- let lo=0,hi=map.seg.length-1
- while(lo<hi){let n=(lo+hi)>>1;if(map.seg[n].end<d)lo=n+1;else hi=n}
- let s=map.seg[lo],p=Math.max(0,Math.min(1,1-(s.end-d)/s.l))
- return [s.a+p*s.dx,s.b+p*s.dy,s.dx<0]
+// Expand straight sections explicitly. A crossing may be visited from two directions.
+function routeCells(s){
+ const [first,...rest]=parseTiles(s),cells=[first]
+ for(let n of rest){
+  let a=cells.at(-1)
+  if(col(a)!==col(n)&&row(a)!==row(n))throw Error('Diagonal path')
+  const step=(col(a)===col(n)?COLS:1)*Math.sign(n-a)
+  while(a!==n){a+=step;cells.push(a)}
+ }
+ return cells
 }
-function ground(kind){
- let points=designs[kind],r=[34,34,26,16,30,24,17,31][kind],paths=[lane(points,r)],castle=points.at(-1)
- if(kind===2)paths.push(lane([...points.slice(0,6).map(([x,y])=>[560-x,y]),...points.slice(6)],r))
- if(kind===7)paths.push(lane([...points.slice(0,7),...points.slice(7).map(([x,y])=>[560-x,y])],r))
- let candidates=[],pads=[],sample=paths.flatMap(p=>Array.from({length:Math.ceil(p.len/14)},(_,k)=>at(p,14*k)))
- for(let y=92;y<654;y+=9)for(let x=36;x<530;x+=9){
-  if(Math.abs(x-castle[0])<93&&Math.abs(y-castle[1])<91)continue
-  if(kind===4&&Math.abs(x-280)<44)continue
-  let nearest=Infinity,reach=0
-  for(let [a,b] of sample){
-   let d=(x-a)**2+(y-b)**2;nearest=Math.min(d,nearest);if(d<154**2)reach++
-  }
-  if(nearest>43**2&&nearest<125**2)candidates.push({x,y,score:reach*.7-Math.abs(Math.sqrt(nearest)-64)*.6})
- }
- for(let [x,y] of [[266,160],[267,380],[156,380],[399,260],[144,240],[405,145],[156,146],[390,387]]){
-  let choices=candidates.filter(q=>pads.every(([a,b])=>Math.hypot(q.x-a,q.y-b)>78))
-  choices.sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y)-(a.score-b.score)*.6)
-  if(choices.length)pads.push([choices[0].x,choices[0].y])
- }
- candidates.sort((a,b)=>b.score-a.score)
- for(let gap of [85,74,65,58])for(let {x,y} of candidates){
-  if(pads.length<26&&pads.every(([a,b])=>Math.hypot(x-a,y-b)>gap))pads.push([x,y])
- }
- return {...paths[0],paths,pads,castle,kind}
+function lane(cells){
+ const line=cells.map(center)
+ line.unshift([line[0][0],-TILE/2])
+ return {cells,line,len:cells.length*TILE}
 }
-const grounds=designs.map((_,i)=>ground(i))
+function at(path,d){
+ const pos=Math.max(0,Math.min(path.cells.length,d/TILE))
+ const i=Math.min(path.cells.length-1,Math.floor(pos)),[x,y]=path.line[i],[a,z]=path.line[i+1]
+ return [x+(a-x)*(pos-i),y+(z-y)*(pos-i),a<x]
+}
+function ground(kind,routes,sites,water=[],bridges=[],gates=[]){
+ const paths=routes.map(lane),goal=routes[0].at(-1),castle=center(goal)
+ const road=new Set(routes.flat()),padByCell=Array(CELLS).fill(-1)
+ const pads=sites.map((n,i)=>{
+  if(!isCell(n)||road.has(n)||water.includes(n)||padByCell[n]!==-1)throw Error('Invalid site '+kind+' / '+n)
+  padByCell[n]=i
+  return center(n)
+ })
+ return {...paths[0],kind,paths,goal,castle,road,sites,pads,padByCell,water,bridges,gates}
+}
+const grounds=layouts.map(({roads,sites,water,bridges,gates},kind)=>
+ ground(kind,roads.map(routeCells),parseTiles(sites),parseTiles(water),parseTiles(bridges),parseTiles(gates)))
 const layoutFor=(l,mode)=>mode==='free'?[0,1,2,3,4,5,6,7,2,5,1,6][zone(l)]:l===0?0:(l%10+zone(l)*3)%8
-const land=b=>grounds[b.layout]
+const customBoards=new WeakMap()
+const land=b=>customBoards.get(b)||grounds[b.layout]
 const pathFor=(b,m)=>land(b).paths[m.lane||0]||land(b)
+const highTile=(map,p)=>map.kind!==8&&(p===3||p===5)
+const allCells=Array.from({length:CELLS},(_,n)=>n)
+function validRoute(cells,blocked=[],finished=true){
+ return Array.isArray(cells)&&Array.isArray(blocked)&&cells.length+blocked.length<CELLS&&
+  new Set([...cells,...blocked]).size===cells.length+blocked.length&&blocked.every(isCell)&&
+  cells.every((n,i)=>isCell(n)&&(i?adjacent(n,cells[i-1]):row(n)===0))&&
+  (!finished||row(cells.at(-1))===ROWS-1)
+}
 function setLayout(b){
- b.layout=layoutFor(b.l,b.mode)
- if(b.mode==='boss')b.layout=b.w%8
+ if(b.custom){
+  if(b.mode!=='free'||!validRoute(b.custom,b.blocked))throw Error('Invalid practice route')
+  b.layout=8
+  customBoards.set(b,ground(8,[b.custom],allCells.filter(n=>!b.custom.includes(n)&&!b.blocked.includes(n))))
+ }else b.layout=b.mode==='boss'?b.w%8:layoutFor(b.l,b.mode)
  for(let u of b.hero)[u.x,u.y]=land(b).pads[u.pad]
 }
+
+// Before the grid, heroes were saved at their feet and each of the two map
+// revisions measured path progress in its own pixel coordinates.
+function migrateBoard(r,firstRelease){
+ const oldLen=firstRelease?
+  [1013,950,942,1108,994,1029,1029,1108,961,990,943,1014][r.map]:
+  [2380.319,2934.255,1924.915,2425.666,2217.018,2423.614,2509.643,1993.761][r.layout]
+ const map=land(r),used=new Set(),target=new Map()
+ for(const u of r.hero){
+  let best=Infinity,pad=-1
+  for(let [k,[x,y]] of map.pads.entries()){
+   if(used.has(k))continue
+   let penalty=highTile(map,k)===highTile(map,u.pad)?0:2000
+   let score=penalty+Math.hypot(x-u.x,y+23-u.y)
+   if(score<best){best=score;pad=k}
+  }
+  if(pad<0)throw Error('Saved position')
+  used.add(pad)
+  target.set(u.x+','+u.y,map.pads[pad])
+  u.pad=pad;u.move=0;u.cast=0;delete u.from
+ }
+ for(let m of r.foes){
+  if(firstRelease)m.lane=0
+  const path=pathFor(r,m)
+  m.d=Math.max(0,Math.min(1,m.d/oldLen))*path.len
+  const aim=target.get(m.tx+','+m.ty)
+  if(aim)[m.tx,m.ty]=aim
+ }
+}
+
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const heroLevel=(save,i)=>1+(save.lv[i]||0)

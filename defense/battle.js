@@ -1,6 +1,6 @@
 'use strict';
 // Fixed time simulation. All state required to resume a run lives in b.
-function beginRun(l,mode,save){
+function beginRun(l,mode,save,custom=null){
  const w=zone(l),i=l%10,day=dayNumber()
  const team=mode==='puzzle'?[0,1,2]:mode==='daily'?[0,1,2,3,4,5].sort((a,b)=>(day*17+a*13)%31-(day*17+b*13)%31).slice(0,4):mode==='tower'?save.team.slice(0,3+l%3):save.team.slice()
  const fair=['daily','puzzle','free'].includes(mode)
@@ -10,6 +10,8 @@ function beginRun(l,mode,save){
  hp:20,coins:mode==='puzzle'?215:mode==='free'?600:mode==='boss'?490:290+(fair?0:save.boost[0]*10),
  state:'prep',score:0,kills:0,hits:0,live:0,turbo:0,focus:0,mark:0,combo:0,comboT:0,best:0,auto:false,win:false,
  varSeed:(l*37+day*(mode==='daily'?1:0))%127,goal:0,field:7,defeat:false}
+ if(custom){b.custom=custom.cells.slice();b.blocked=custom.blocked.slice()}
+ b.grid=1
  setLayout(b)
  if(l===0&&mode==='story'&&team.includes(0)&&team.includes(1)){deploy(b,0,0);deploy(b,1,1)}
  return b
@@ -37,7 +39,7 @@ function startWave(b){
 }
 function unitAt(b,i){return b.hero.find(u=>u.i===i)}
 function deploy(b,i,p){
- if(!['prep','fight'].includes(b.state)||!b.team.includes(i)||!land(b).pads[p]||b.hero.some(u=>u.pad===p))return false
+ if(!['prep','fight'].includes(b.state)||!b.team.includes(i)||!Number.isInteger(p)||!land(b).pads[p]||b.hero.some(u=>u.pad===p))return false
  let u=unitAt(b,i),cost=u?(b.state==='prep'?0:15):roles[i][1]
  if(b.coins<cost||(b.mode==='puzzle'&&b.wave>0))return false
  b.coins-=cost
@@ -53,7 +55,7 @@ function upgrade(b,u,path=0){
 function power(b,u){
  let i=u.i,r=roles[i],aura=i!==4&&b.hero.some(v=>v.i===4&&dist(u,v)<180)
  let atk=r[2]*(1+.05*b.level[i]+b.buff[1]*.04)*(1+(u.lv-1)*.65)*(u.branch===1?1.46:1)*(aura?1.24:1)
- let range=r[4]+(u.lv-1)*9+(u.pad===3||u.pad===5?24:0)+(u.branch===2?46:0)+(b.focus>0?70:0)
+ let range=r[4]+(u.lv-1)*9+(highTile(land(b),u.pad)?24:0)+(u.branch===2?46:0)+(b.focus>0?70:0)
  let cd=r[3]*(b.w===1||b.w===5?.91:1)*(b.turbo>0?.56:1)*(u.branch===2?.81:1)*(u.sick>0?1.55:1)
  return {atk:Math.round(atk),range,cd}
 }
@@ -81,13 +83,13 @@ function hurt(m,dmg,fx,color,plain=false){
  if(m.hp<=0)return
  let val=Math.max(1,Math.round(dmg*(m.weak>0?1.42:!plain&&[8,14].includes(m.id)?.72:1)))
  m.hp-=val;m.flash=.11
- if(fx)fx('hit',m.x,m.y-19,color,val)
+ if(fx)fx('hit',m.x,m.y,color,val)
 }
 function strike(b,u,m,s,fx){
  const i=u.i,c=colors[i],h=s.atk,ds=dist(u,m)
  u.side=m.x<u.x?-1:1;u.tx=m.x;u.ty=m.y;u.span=Math.min(.51,s.cd*.91);u.cast=u.span;u.cd=s.cd
  u.gauge=Math.min(100,u.gauge+2.1)
- if(fx)fx('bolt',u.x,u.y-38,c,i,m.x,m.y-18)
+ if(fx)fx('bolt',u.x,u.y-10,c,i,m.x,m.y)
  const hit=(v,n)=>hurt(v,n,fx,c)
  if(i===1||i===9||i===10){
  for(let v of b.foes){
@@ -100,7 +102,7 @@ function strike(b,u,m,s,fx){
  hit(m,h)
  if(i===2){m.slow=1.36;if(u.branch===2)m.ice=.28}
  if(i===3&&![12,15].includes(m.id)){m.burn=2.4;m.dot=h*.48}
- if(i===6){let v=b.foes.find(x=>x!==m&&x.hp>0&&dist(u,x)<s.range)||m;hit(v,h);if(fx)fx('bolt',u.x,u.y-25,c,i,v.x,v.y-20)}
+ if(i===6){let v=b.foes.find(x=>x!==m&&x.hp>0&&dist(u,x)<s.range)||m;hit(v,h);if(fx)fx('bolt',u.x,u.y,c,i,v.x,v.y)}
  if(i===7&&!m.boss)m.d=Math.max(0,m.d-18)
  if(i===8)m.ice=m.boss?.14:.38
  if(i===11||i===12)m.weak=2.6
@@ -178,7 +180,7 @@ function tick(b,dt,fx){
  let pay=m.boss?85:m.small?2:m.id===13?28:9
  if(b.mode!=='puzzle')b.coins+=pay
  b.score+=Math.round((m.boss?500:30)*(1+.05*Math.min(12,b.combo)));b.kills++
- if(fx)fx('kill',m.x,m.y-15,m.boss?'#ffca60':'#ffe4a5',b.mode==='puzzle'?0:pay,m.id)
+ if(fx)fx('kill',m.x,m.y,m.boss?'#ffca60':'#ffe4a5',b.mode==='puzzle'?0:pay,m.id)
  }else if(m.d>=pathFor(b,m).len){b.hp=Math.max(0,b.hp-(m.boss?20:m.id===4?3:1));b.hits++;if(m.id===5)b.coins=Math.max(0,b.coins-25);if(fx)fx('leak',m.x,m.y,'#ff5566',m.id)}
  else alive.push(m)
  }

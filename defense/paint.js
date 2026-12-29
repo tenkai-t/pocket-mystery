@@ -30,11 +30,11 @@ function ring(x,y,r,c,t){
  glow(x,y,r*1.4,c+'66');oval(x,y,r,r*.34,c+'4a',c,2);oval(x,y,r-5,r*.34-3,null,white,1)
  for(let j=0;j<6;j++)spark(x+Math.sin(t+j*TAU/6)*r,y+Math.cos(t+j*TAU/6)*r*.34,4,c)
 }
-function background(id,t,mirror=false,field){
- let k=(field?'t':'m')+id
+function background(id,t,mirror=false,field,terrain=false){
+ let k=(field||terrain?'t':'m')+id
  if(!ready(k)){box(0,0,560,700,'#241f43');tx('星を集めています…',280,350,22);return}
  g.save();if(mirror){g.translate(560,0);g.scale(-1,1)}
- g.drawImage(image(k),0,0,560,700)
+ g.drawImage(field||terrain?terrainLayer(id,field):image(k),0,0,560,700)
  if(field)roads(field,id,t)
  let night=[1,8,11].includes(id),petal=[2,10].includes(id),snow=id===5
  if(night)glow(280,592,94+Math.sin(t*2)*7,'#ffaf4c57')
@@ -87,7 +87,7 @@ function fx(kind,x,y,c,v,a,z){
 }
 function unitDraw(u,t,b,x){
  let {i,y}=u,sel=chosen===i,glowC=colors[i],fl=(u.side<0)!==b.mirror
- let f=u.side?1:0,dx=0,dy=0,rot=0,s=i===2||i===3?71:76
+ let f=u.side?1:0,dx=0,dy=0,rot=0,s=i===2||i===3?68:71
  if(u.move>0&&u.from&&b.state==='fight'){
  const p=1-u.move/.46;x=(b.mirror?560-u.from[0]:u.from[0])*(1-p)+x*p;y=u.from[1]*(1-p)+y*p;f=3+Math.floor(p*10)%4;dy=-Math.abs(Math.sin(p*12))*4
  }else if(u.skill>0)f=7+clamp(Math.floor((1.1-u.skill)*5.45),0,5)
@@ -99,8 +99,9 @@ function unitDraw(u,t,b,x){
  let up=u.ty<u.y-55&&Math.abs(u.tx-u.x)<67
  f=p<.24&&up?2:melee?[3,4,6,1][Math.floor(p*4)]:7+Math.floor(p*6)
  }else{dy=Math.sin(t*3+i)*1.7;rot=.016*Math.sin(t*2+i)}
- oval(x,y,31,10,'#100c255c');oval(x,y-1,24,6,'#15091b57')
- if(sel||u.gauge>=100)ring(x,y-2,39,sel?'#ffe784':glowC,t*1.9)
+ y+=23
+ oval(x,y,28,9,'#100c255c');oval(x,y-1,24,6,'#15091b57')
+ if(sel||u.gauge>=100)ring(x,y-2,31,sel?'#ffe784':glowC,t*1.9)
  if(u.branch){glow(x,y-39,58,u.branch===1?'#ff815f74':'#8af6f684');for(let j=0;j<6;j++)spark(x+Math.sin(j*11+t)*32,y-(j*11+t*19)%74,3,u.branch===1?'#ffd87f':'#d6fcff')}
  if(u.branch)accessory({...u,cast:0,skill:0},x+dx,y+dy,fl?-1:1,t)
  actor(i,f,x+dx,y+dy+3,s,fl&&f!==0,rot)
@@ -113,6 +114,7 @@ function unitDraw(u,t,b,x){
 function enemyDraw(m,t,x,mirror){
  let y=m.y,h=m.small?33:m.boss?95:m.id===4?66:55,ph=m.age*9+m.uid*2,air=flying(m.id)
  if(m.phase)h+=6*m.phase
+ y+=m.boss?31:m.small?13:21
  if(m.warn>0){
   let p=1-m.warn/m.wind
   y-=m.id===16?Math.sin(p*Math.PI)*52:0
@@ -196,43 +198,80 @@ function cinematic(t,p){
  line([[274,y+44],[502,y+44]],gold,1.5);spark(388,y+44,8,gold)
  g.restore()
 }
+function siteFrame(x,y,active,focus,high,dim=false){
+ const edge=focus?'#ffe182':active?'#fffbd2c4':'#fffde480'
+ const inner=focus?'#fff6a250':active?'#e1ffc72b':'#ffffee0a'
+ g.save()
+ if(dim)g.globalAlpha=.60
+ box(x-33.5,y-33.5,67,67,inner,3,focus?'#55331b':active?'#214336b8':'#112f4085',focus?4:2.5)
+ box(x-32.5,y-32.5,65,65,null,3,edge,focus?3:1.25)
+ if(active||focus){
+  for(let a of [-1,1])for(let k of [-1,1]){
+   line([[x+a*23,y+k*32],[x+a*32,y+k*32],[x+a*32,y+k*23]],focus?'#fff4b7':'#fffddba1',focus?4:2)
+  }
+ }
+ if(high)star(x+22,y-21,9,gold,'#663f23',1.6)
+ g.restore()
+}
+function guidance(board,t,X){
+ const paths=board.kind===7?[board.paths[b.wave%2]]:board.paths
+ for(let path of paths){
+  let [px]=path.line[1],y=11+(reduced?0:Math.sin(t*4)*3)
+  let x=X(px)
+  for(let j=0;j<2;j++){
+   let h=y+j*9
+   line([[x-9,h],[x,h+6],[x+9,h]],'#652c26',6)
+   line([[x-9,h],[x,h+6],[x+9,h]],'#fff5b9',3.2)
+  }
+  for(let d=(reduced?0:t*62)%(TILE*2);d<path.len-TILE*.7;d+=TILE*2){
+   let [a,h]=at(path,d),[e,k]=at(path,d+1)
+   if(h<42)continue
+   g.save();g.translate(X(a),h);g.rotate(Math.atan2(k-h,X(e)-X(a)))
+   line([[-4,-6],[3,0],[-4,6]],'#69432c9e',4.5)
+   line([[-4,-6],[3,0],[-4,6]],'#fff9dabb',2.5);g.restore()
+  }
+ }
+}
+function drawSites(map,t,X,u){
+ const locked=b.mode==='puzzle'&&b.wave>0
+ const placing=(!u||moving)&&!locked
+ if(locked||(!placing&&b.state!=='prep'))return
+ let preview=null
+ for(let [p,[x,y]] of map.pads.entries()){
+  if(b.hero.some(q=>q.pad===p))continue
+  const focus=placing&&hoverCell===map.sites[p]
+  siteFrame(X(x),y,placing,focus,highTile(map,p))
+  if(focus)preview={i:chosen,lv:1,branch:0,...u,x,y,pad:p}
+ }
+ if(!preview)return
+ let x=X(preview.x),y=preview.y,r=power(b,preview).range
+ let ok=b.coins>=(u?(b.state==='prep'?0:15):roles[chosen][1])
+ oval(x,y,r,r,ok?'#14dfff28':'#ff3b4227',ok?'#d3fffb':'#ff7969',2)
+ for(let q of b.hero)if(q!==u&&pairs.some(a=>a[0]===q.i&&a[1]===chosen||a[0]===chosen&&a[1]===q.i)&&dist(preview,q)<=r+power(b,q).range){
+  g.setLineDash([6,4]);line([[x,y],[X(q.x),q.y]],'#fff49e',3);g.setLineDash([])
+ }
+ g.save();g.globalAlpha=.72;actor(chosen,0,x,y+26,71);g.restore()
+}
+
 function paintBattle(b,t,dt){
  g=canvas.getContext('2d');g.setTransform(2,0,0,2,0,0);g.lineJoin='round';g.lineCap='round'
  let map=land(b),X=x=>b.mirror?560-x:x,u=unitAt(b,chosen)
  g.save()
  if(shake>0&&!reduced&&save.show!==2){g.translate(Math.sin(t*66)*shake*12,Math.cos(t*62)*shake*9);shake-=dt}
  background(b.map,t,b.mirror,map)
- if(b.state==='prep'){
- for(let road of (map.kind===7?[map.paths[b.wave%2]]:map.paths))for(let j=0;j<14;j++){
- let [x,y]=at(road,(t*110+j*road.len/14)%road.len);spark(X(x),y,8,'#fff7bf','#a46937')
- }
- }
+ if(b.state==='prep')guidance(map,t,X)
  if(rangeOn)for(let v of b.hero)if(v!==u){
   let r=power(b,v).range;oval(X(v.x),v.y,r,r,'#49edff0e','#dafeff8a',1.7)
  }
- if(u&&rangeOn){let x=X(u.x),r=power(b,u).range
+ if(u&&rangeOn&&!moving){let x=X(u.x),r=power(b,u).range
  oval(x,u.y,r,r,'#40cbd931','#ffffdc',2.6);g.setLineDash([8,7]);oval(x,u.y,r-5,r-5,null,'#267784',2);g.setLineDash([])
  }
- if(u&&rangeOn)for(let q of linked(b,u.i)){let v=q.a===u?q.z:q.a;g.setLineDash([4,6]);line([[X(u.x),u.y],[X(v.x),v.y]],'#fff6a0',2.5);g.setLineDash([])}
- map.pads.forEach(([x,y],p)=>{
- if(b.hero.some(q=>q.pad===p))return
- x=X(x);let big=(!u||moving)&&p>=0
- if(!big&&b.state!=='prep')return
- let a=big?21:14,c=[3,5].includes(p)?'#ffdc75':'#fff9d3'
- if(big)glow(x,y,28,'#ffdf7455')
- oval(x,y,a,a*.72,'#1f163ba8',c,2);box(x-9,y-2,18,4,c,1);box(x-2,y-9,4,18,c,1)
- if([3,5].includes(p))star(x+15,y-12,7)
- })
+ if(u&&rangeOn&&!moving)for(let q of linked(b,u.i)){let v=q.a===u?q.z:q.a;g.setLineDash([4,6]);line([[X(u.x),u.y],[X(v.x),v.y]],'#fff6a0',2.5);g.setLineDash([])}
+ drawSites(map,t,X,u)
  alerts(b,X,t)
  for(let v of [...b.hero,...b.foes].sort((a,z)=>a.y-z.y))if(v.uid)enemyDraw(v,t,X(v.x),b.mirror);else unitDraw(v,t,b,X(v.x))
  for(let e of effects){e.t+=dt;particle(e,X(e.x),Math.min(1,e.t/e.d),b.mirror)}
  effects=effects.filter(e=>e.t<e.d)
- if(b.state==='prep'){
- let msg=moving?'移動先の ＋ をタップ':!u?names[chosen]+' を置く ＋ をタップ':b.wave?'第'+b.wave+'波を防衛！　次の準備をしよう':'仲間を選んで ＋ に配置'
- box(84,4,392,39,'#15102cd9',24,gold,1.6);tx(msg,280,24,19,white)
- }
- let boss=b.foes.find(m=>m.boss)
- if(boss){box(28,8,504,53,'#17102ae8',12,gold,1);tx(mobNames[boss.id],280,25,19,gold);bar(57,42,446,10,clamp(boss.hp/boss.max,0,1),'#ef416e')}
  if(b.combo>=4&&b.comboT>0)num(b.combo+' COMBO',535,608,23,gold,'right','#452643')
  if(notice&&!banner){notice.time-=dt;if(notice.time<0)notice=null;else{box(93,492,374,52,'#251632e8',8,gold);tx(notice.title,280,518,22,gold)}}
  if(banner)flourish(t,X)

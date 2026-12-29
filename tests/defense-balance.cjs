@@ -1,6 +1,25 @@
 const fs=require('fs')
 eval(fs.readFileSync('defense/world.js','utf8')+'\n'+fs.readFileSync('defense/battle.js','utf8')+'\n'+` 
 if(grounds.some(m=>m.pads.length!==26||m.paths.some(p=>p.len<1800)))throw Error('layout')
+for(let map of grounds){
+ for(let path of map.paths){
+  if(row(path.cells[0])!==0||path.cells.at(-1)!==map.goal)throw Error('entry/exit')
+  for(let [i,n] of path.cells.entries()){
+   if(!isCell(n)||map.padByCell[n]!==-1||(i&&!adjacent(n,path.cells[i-1])))throw Error('route')
+   let [x,y]=at(path,(i+1)*TILE)
+   if(x!==center(n)[0]||y!==center(n)[1])throw Error('center')
+  }
+ }
+ for(let [p,n] of map.sites.entries()){
+  if(map.padByCell[n]!==p||map.water.includes(n)||map.road.has(n))throw Error('pad')
+  for(let flipped of [false,true])for(let dx of [-34,34])for(let dy of [-34,34]){
+   let [x,y]=map.pads[p]
+   if(cellAt((flipped?COLS*TILE-x:x)+dx,y+dy,flipped)!==n)throw Error('boundary')
+  }
+ }
+}
+if(validRoute([0,9,17,25,33,41,49,57,65,73])||validRoute([7,8,16,24,32,40,48,56,64,72])||
+ validRoute([0,8,16,24,32,40,48,56,64,72],[16]))throw Error('invalid course')
 for(let mode of ['story','hard','free','boss','daily','tower','puzzle']){
  let lose=[],hps=[],seconds=[]
  let count=['story','hard'].includes(mode)?120:mode==='tower'?30:mode==='free'?12:1

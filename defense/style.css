@@ -66,3 +66,16 @@ button,input{font:inherit;color:inherit}button{cursor:pointer;font-weight:700;bo
  #dock .detail{height:32cqw}#dock .team{height:19cqw}
  #dock .detail button{min-height:11cqw}
 }
+
+.preview>.meter{flex:1}
+.courseTop{width:100%}
+.courseTop .title{font-size:4cqw}
+#head .courseTop button{font-size:4.7cqw}
+#head .courseTop>button{width:20cqw;border-radius:2.4cqw;font-size:3.35cqw}
+.courseTools{height:100%;padding:1.5cqw 1cqw 2cqw;display:flex;flex-direction:column;justify-content:space-around}
+.courseTools button{font-size:3.55cqw;min-height:10.6cqw}
+.courseTools .row>button{flex:1}
+.courseTools .row>.hot{flex:1.5}
+.courseHint{font-size:3.25cqw;line-height:1.55;min-height:12cqw;display:flex;align-items:center;padding:1.3cqw 2.5cqw;color:#fff4dd;background:#0d0a2c80;border-radius:2cqw}
+#map{touch-action:none;-webkit-touch-callout:none}
+

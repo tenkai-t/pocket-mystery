@@ -14,57 +14,176 @@ function actor(i,f,x,y,h,flip=false,angle=0){
  g.save();g.translate(Math.round(x),Math.round(y));g.rotate(angle);g.scale(flip&&liveCast.mirror(id,a)?-1:1,1)
  g.imageSmoothingEnabled=false;g.drawImage(cv,-cx*scale,-base*scale,cv.width*scale,cv.height*scale);g.restore()
 }
-let fieldArt,cacheId
+// Each road tile has a port for every connected side. Nearby parallel
+// lanes cannot bleed into one another, even on a custom course.
+function ports(routes){
+ const links=new Uint8Array(CELLS)
+ for(const cells of routes){
+  if(!cells.length)continue
+  links[cells[0]]|=1
+  for(let i=1;i<cells.length;i++){
+   let a=cells[i-1],z=cells[i],diff=z-a
+   let side=diff===1?2:diff===-1?8:diff===COLS?4:1
+   links[a]|=side;links[z]|=side===1?4:side===2?8:side===4?1:2
+  }
+ }
+ return links
+}
+function noise(x,y){
+ let v=Math.imul(x,1597334677)^Math.imul(y,3812015801)
+ v=Math.imul(v^v>>>16,2246822519)
+ return ((v^v>>>13)>>>0)/4294967296
+}
+const stones=new Map()
+function stoneTile(links,id,variant){
+ const tone=[1,8,11].includes(id)?1:id===5?2:id===6?3:id===2?4:0
+ const key=links+32*(tone+5*variant)
+ if(stones.has(key))return stones.get(key)
+ const cv=document.createElement('canvas')
+ cv.width=cv.height=TILE/2
+ let c=cv.getContext('2d'),pixels=c.createImageData(35,35),data=pixels.data
+ // Pale fieldstone, moonstone, snowy slate, basalt, autumn sandstone.
+ const [r,g,b]=[[232,202,137],[152,155,196],[130,180,207],[206,132,91],[223,169,101]][tone]
+ for(let j=0;j<35;j++)for(let i=0;i<35;i++){
+  const x=i-17,y=j-17,along=(y<0?links&1:links&4),across=(x<0?links&8:links&2)
+  const d=Math.hypot(across?0:x,along?0:y)
+  if(d>16.5)continue
+  let u=i+variant*31,v=j+variant*47,n=noise(u,v)
+  let edge=d+1.35*(noise(u>>1,v>>1)-.5)+(n-.5)*1.2
+  if(edge>15.6)continue
+  let X=u/5.8,Y=v/4.2,nearest=99,second=99,value=0,light=0
+  for(let q=Math.floor(Y)-1;q<=Math.floor(Y)+1;q++)for(let k=Math.floor(X)-1;k<=Math.floor(X)+1;k++){
+   const dx=X-k-.13-noise(k,q)*.74,dy=Y-q-.13-noise(q+64,k)*.74,l=dx*dx+dy*dy
+   if(l<nearest){second=nearest;nearest=l;value=noise(q+87,k-6);light=-dy-.45*dx}
+   else if(l<second)second=l
+  }
+  const crack=second-nearest<.103
+  let shade=(value-.5)*36+(n-.5)*9+(crack?-31:light>0.26?16:light<-.36?-12:1)
+  let alpha=250
+  if(edge>12.5){shade-=(edge-12.5)*17;alpha=Math.max(0,248-(edge-12.5)*83)}
+  const p=(j*35+i)*4
+  data[p]=r+shade;data[p+1]=g+shade;data[p+2]=b+shade*.98;data[p+3]=alpha
+ }
+ c.putImageData(pixels,0,0)
+ stones.set(key,cv)
+ return cv
+}
+function pave(routes,id){
+ const lanes=ports(routes)
+ g.save();g.imageSmoothingEnabled=false
+ lanes.forEach((s,n)=>{
+  if(!s)return
+  const [x,y]=center(n)
+  g.drawImage(stoneTile(s,id,(n+row(n))%4),x-TILE/2,y-TILE/2,TILE,TILE)
+ })
+ g.restore()
+}
+function crossing(n){
+ let [x,y]=center(n)
+ box(x-40,y-29,80,62,'#1a132c77',4)
+ for(let j=-40;j<40;j+=8){
+  box(x+j,y-26,8,52,'#713920');box(x+j+1,y-26,6,49,j%3?'#c9864b':'#df9957')
+  box(x+j+1,y-22,1,44,'#ffdb96');box(x+j+5,y-12+j%9,1,14,'#985234')
+ }
+ for(let k of [-27,24]){
+  box(x-40,y+k,80,6,'#532b2b');box(x-40,y+k,80,2,'#ffd89f')
+  for(let j of [-38,0,38]){box(x+j-4,y+k-6,8,12,'#804229',1,'#452735',1);box(x+j-4,y+k-6,8,4,'#ffdc85')}
+ }
+}
+// Feather the surrounding vegetation away from accessible tile centers.
+// Use the central terrain of the same stage so all twelve biomes keep their palette.
+let cleared,clearedKey
+function terrainLayer(id,field){
+ const key=id+'/'+(field?.kind??8)
+ if(clearedKey===key)return cleared
+ const bg=image('t'+id),layer=document.createElement('canvas')
+ layer.width=560;layer.height=700
+ const c=layer.getContext('2d')
+ c.drawImage(bg,0,0,560,700)
+ let cells=field&&field.kind!==8?[...field.sites,...field.road]:allCells
+ const mask=document.createElement('canvas')
+ mask.width=560;mask.height=700
+ const stamp=mask.getContext('2d')
+ for(let n of cells){
+  let [x,y]=center(n)
+  if(x>140&&x<420&&y>90&&y<610)continue
+  const r=stamp.createRadialGradient(x,y,16,x,y,56)
+  r.addColorStop(0,'#ffffff');r.addColorStop(.47,'#ffffffea');r.addColorStop(1,'#ffffff00')
+  stamp.fillStyle=r;stamp.fillRect(x-56,y-56,112,112)
+ }
+ stamp.globalCompositeOperation='source-in'
+ stamp.drawImage(bg,132,110,296,480,0,0,560,700)
+ c.drawImage(mask,0,0)
+ cleared=layer;clearedKey=key
+ return layer
+}
+function waterway(map){
+ if(!map.water.length)return
+ const [x,top]=center(map.water[0]),bottom=center(map.water.at(-1))[1],river=map.bridges.length>0
+ let banks=[]
+ for(let y=river?0:top-32;y<(river?700:bottom+32);y+=2){
+  let dy=Math.max(0,top-y,y-bottom)
+  let w=river?31:Math.sqrt(33**2-dy**2)*(1+.12*Math.sin(y*.08))
+  let drift=river?0:Math.sin(y*.066)*3
+  let left=x-w+Math.floor(noise(y>>2,1)*4)+drift,right=x+w-Math.floor(noise(y>>2,2)*4)+drift
+  for(let [gap,color] of [[0,'#536331'],[2,'#c3ac6f'],[5,'#795441'],[7,'#92efdb'],[9,'#49c8bc'],[12,'#249bab'],[17,'#157296']]){
+   if(right-left>gap*2)box(Math.floor(left)+gap,y,Math.floor(right-left)-2*gap,2,color)
+  }
+  if(y%6===0&&w>16)box(x+Math.round(noise(y,3)*24)-15,y,4+Math.floor(noise(y,4)*10),2,'#a3f1ff84')
+  if(y%8===1||y%8===0)banks.push([left+2,y],[right-2,y])
+ }
+ for(let [a,d] of banks){
+  let l=noise(Math.round(a),d)
+  if(l<.18)continue
+  let r=3+Math.round(l*4)
+  oval(a,d+1,r+1,r*.7,'#513c32')
+  oval(a,d-1,r,r*.7,l>.67?'#807e61':'#a38160')
+  box(Math.round(a)-r+1,d-4,r+1,2,l>.67?'#c6df70':'#eed9a2')
+  if(l>.74){box(a-3,d-2,7,3,'#70aa23');box(a+1,d-6,3,6,'#b2d239')}
+ }
+ if(!river)for(let [a,d] of [[-10,18],[11,47],[-6,76],[8,-7],[-6,8]]){
+  oval(x+a,top+d,6,4,'#175647');oval(x+a,top+d-2,6,4,'#72b232')
+  box(x+a-3,top+d-4,6,2,'#c9e738')
+  if(d===18||d===47){spark(x+a+1,top+d-6,6,'#ff9adc');oval(x+a+1,top+d-6,2,2,'#fff8c2')}
+ }
+}
+function fort(n,id,t){
+ const [x,y]=center(n)
+ oval(x,y+22,32,9,'#27142e7d');glow(x,y,50,'#ffffa58a')
+ if(ready('forts'))g.drawImage(image('forts'),id%4*160,Math.floor(id/4)*160,160,160,x-36,y-39,72,72)
+ spark(x,y-30+Math.cos(t*3)*2,7,gold)
+}
+let fieldArt,cacheMap,cacheId
 function roads(map,id,t){
- let key=map.kind+'-'+id
- if(key!==cacheId){
-  cacheId=key
-  let prev=g;fieldArt=document.createElement('canvas');fieldArt.width=560;fieldArt.height=700
-  g=fieldArt.getContext('2d');g.lineCap='round';g.lineJoin='round'
-  const dark=[1,8,11].includes(id),ice=id===5,lava=id===6
-  const palette=dark?['#1c1947','#756bac','#a09ade','#786eb4']:ice?['#547aaf','#91ceeb','#fffefc','#c2e6fe']:lava?['#5a2521','#eb854f','#ffbb6c','#b56c51']:['#744332','#b47b44','#ffde89','#eab564']
-  if(map.kind===4){
-   box(248,0,64,700,'#444544');box(250,0,60,700,'#6ddaf5');box(254,0,52,700,'#288bb2')
-   for(let y=0;y<700;y+=7)box(254+Math.sin(y*6)*18+18,y,8+y%13,2,'#8aeaffaa')
-  }
-  for(let [width,color] of [[47,'#1a0a2455'],[43,palette[0]],[40,palette[1]],[36,palette[2]],[30,palette[3]]])
-   for(let p of map.paths)line(p.line,color,width)
-  for(let p of map.paths){
-   for(let v=0;v<p.len;v+=5){
-    let [x,y]=at(p,v),[a,d]=at(p,v+1),r=Math.sin(v*456)*14
-    g.save();g.translate(Math.round(x),Math.round(y));g.rotate(Math.atan2(d-y,a-x))
-    for(let j of [-1,1]){box(-2,j*19,4,2,palette[v%3?1:2]);if(v%4===0)box(1,j*21,3,2,palette[0])}
-    box(-2,r,3+v%6,2,v%3?'#ffefb753':'#58373438',1);box(-2,r+2,4,1,'#4e2d2a24')
-    if(v%25===0)line([[0,-11],[2,-4],[0,1],[2,11]],'#632d341c',1)
-    g.restore()
+ if(cacheMap!==map||cacheId!==id){
+  cacheMap=map;cacheId=id
+  let prev=g
+  fieldArt=document.createElement('canvas');fieldArt.width=560;fieldArt.height=700
+  g=fieldArt.getContext('2d')
+  waterway(map)
+  pave(map.paths.map(p=>p.cells),id)
+  for(let n of map.bridges)crossing(n)
+  for(let n of map.gates){
+   let [x,y]=center(n)
+   for(let sign of [-1,1]){
+    let a=x+sign*26
+    box(a-8,y-14,16,30,'#49354c',2,gold,1);box(a-6,y-12,12,19,'#c24c4f')
+    poly([[a-10,y-13],[a,y-25],[a+10,y-13]],'#933f51',gold,1);star(a,y-3,5)
    }
-  }
-  function bridge(x,y,w){
-   box(x-w/2-3,y-24,w+6,56,'#1a132c77',5)
-   for(let j=-w/2;j<w/2;j+=8){box(x+j,y-21,8,42,'#81402b');box(x+j+1,y-21,6,39,j%3?'#d18346':'#e69d50');box(x+j+1,y-18,1,36,gold)}
-   for(let k of [-23,20]){box(x-w/2,y+k,w,5,'#542437');box(x-w/2,y+k,w,2,gold);for(let j of [-w/2,0,w/2])box(x+j-4,y+k-5,8,10,'#9e4c32',1,gold,1)}
-  }
-  if(map.kind===4)for(let y of [90,235,382,532,635])bridge(280,y,80)
-  if(map.kind===5)bridge(350,230,64)
-  if(map.kind===6)for(let y of [218,340,473])for(let k of [-1,1]){
-   let x=280+k*12
-   box(x-8,y+k*28-14,16,28,'#49354c',2,gold,1);box(x-6,y+k*28-12,12,19,'#c24c4f');star(x,y+k*28-3,5)
   }
   g=prev
  }
- g.save();g.imageSmoothingEnabled=false;g.drawImage(fieldArt,0,0)
- let [x,y]=map.castle;oval(x,y,51,13,'#20162677');glow(x,y-40,75,'#fff7bb8a')
- if(ready('forts'))g.drawImage(image('forts'),id%4*160,Math.floor(id/4)*160,160,160,x-55,y-99,110,110)
- spark(x,y-82+Math.cos(t*3)*3,9,gold);g.restore()
+ g.save();g.imageSmoothingEnabled=false;g.drawImage(fieldArt,0,0);fort(map.goal,id,t);g.restore()
 }
+
 function alerts(b,X,t){
  for(let m of b.foes)if(m.warn>0){
   let x=X(m.tx),y=m.ty,r=m.radius,p=1-m.warn/m.wind
-  line([[X(m.x),m.y-19],[x,y]],'#ff4433ab',2)
+  line([[X(m.x),m.y],[x,y]],'#ff4433ab',2)
   oval(x,y,r,r,'#ff29342d','#9d102b',4);oval(x,y,r,r,null,'#ffd899',1.6)
   oval(x,y,r*p,r*p,'#ff382344','#ff422e',3)
   tx('!',x,y+22,24,white,'center',N,900,'#b30028')
-  spark(X(m.x)+(x-X(m.x))*p**4,m.y-19+(y-m.y+19)*p**4,11,'#ffae55','#b42334')
+  spark(X(m.x)+(x-X(m.x))*p**4,m.y+(y-m.y)*p**4,11,'#ffae55','#b42334')
  }
 }
 function accessory(u,x,y,dir,t){

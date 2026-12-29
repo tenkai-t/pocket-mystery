@@ -32,11 +32,17 @@ function clean(data){
  for(let k of ['hard','stars','found','link','ach'])for(let [n,v] of Object.entries(data[k]||{}))if(/^[0-9-]{1,9}$/.test(n)&&numOK(v,0,3))s[k][n]=v
  for(let [n,list] of Object.entries(data.scores||{}))if((Object.hasOwn(modes,n)||/^daily\d+$/.test(n))&&Array.isArray(list))s.scores[n]=list.filter(a=>Array.isArray(a)&&a.length===4&&a.every(v=>numOK(v,0,1e14))).slice(0,10)
  s.sound=!!data.sound;s.speed=[1,2,3].includes(data.speed)?data.speed:1
+ if(numOK(data.plan?.w,0,11)&&Array.isArray(data.plan.blocked)&&validRoute(data.plan.cells,data.plan.blocked,false)){
+  s.plan={w:data.plan.w,cells:data.plan.cells,blocked:data.plan.blocked}
+ }
  if(data.run){
  let r=data.run
  if(!Object.hasOwn(modes,r.mode)||!numOK(r.l,0,119)||!Array.isArray(r.team)||r.team.length>8||r.team.some(i=>!numOK(i,0,17))||!['prep','fight'].includes(r.state))throw Error('run')
  let base=beginRun(r.l,r.mode,s),old=r.layout==null
+ const legacy=old||r.grid==null
  if(old)r.layout=base.layout
+ if(r.grid!=null&&r.grid!==1)throw Error('grid')
+ r.grid=1
  for(let [k,v] of Object.entries(base)){
  if(typeof v==='number'&&(!Number.isFinite(r[k])||Math.abs(r[k])>1e9))throw Error(k)
  if(typeof v==='boolean'&&typeof r[k]!=='boolean')throw Error(k)
@@ -44,16 +50,19 @@ function clean(data){
  }
  if((r.mode==='boss'?(!numOK(r.w,0,11)||r.map!==maps[r.w]):r.map!==base.map||r.w!==base.w)||!r.team.length||r.hero.length>8||r.foes.length>200||r.queue.length>200||r.queue.some(x=>!numOK(x,0,31)))throw Error('map')
  for(let v of [...r.hero,...r.foes])for(let [k,val] of Object.entries(v))if(typeof val!=='boolean'&&!Number.isFinite(val)&&!(k==='from'&&Array.isArray(val)&&val.every(Number.isFinite)))throw Error('state')
- if(r.hero.some(u=>!r.team.includes(u.i)||!numOK(u.pad,0,25)||!numOK(u.lv,1,3))||r.foes.some(m=>!numOK(m.id,0,31))||[...r.buff,...r.level].some(x=>!numOK(x,0,10)))throw Error('unit')
+ const authored=!!r.custom
+ if(authored&&(legacy||r.mode!=='free'||!Array.isArray(r.blocked)||!validRoute(r.custom,r.blocked)))throw Error('course')
+ const lastPad=authored?CELLS-r.custom.length-r.blocked.length-1:25
+ if(new Set(r.hero.map(u=>u.pad)).size!==r.hero.length||new Set(r.hero.map(u=>u.i)).size!==r.hero.length||
+    r.hero.some(u=>!r.team.includes(u.i)||!numOK(u.pad,0,lastPad)||!numOK(u.lv,1,3))||
+    r.foes.some(m=>!numOK(m.id,0,31)||!Number.isFinite(m.d))||[...r.buff,...r.level].some(x=>!numOK(x,0,10)))throw Error('unit')
  if(r.level.length===12)r.level.push(...Array(6).fill(0))
- setLayout(r)
- for(let m of r.foes){
-  if(old){
-   m.lane=0;m.d*=land(r).len/[1013,950,942,1108,994,1029,1029,1108,961,990,943,1014][r.map]
-  }
-  ;[m.x,m.y,m.left]=at(pathFor(r,m),m.d)
+ if(legacy){
+  r.layout=r.mode==='boss'?r.w%8:base.layout
+  migrateBoard(r,old)
  }
- for(let u of r.hero)if(!u.span)u.cast=0
+ setLayout(r)
+ for(let m of r.foes)[m.x,m.y,m.left]=at(pathFor(r,m),m.d)
  s.run=r
  }
  return s
@@ -77,7 +86,7 @@ function home(){
  paintHome(now)
 }
 function worldSelect(mode='story'){
- page('worlds',mode==='free'?'自由演習':'星を集める旅','<p class="dim">'+(mode==='free'?'全12マップを体験できます。物語の進行と育成には影響しません。':'クリア '+save.progress+' / 120　★ '+stars(save)+' / 360　'+btn('worlds:free','自由演習へ'))+'</p><div class="pages">'+plural(maps.map((m,w)=>{
+ page('worlds',mode==='free'?'自由演習':'星を集める旅','<p class="dim">'+(mode==='free'?btn('editor','✧　マスをなぞって道をつくる','full hot')+'<br><br>全12マップで練習できます。物語の進行や育成には影響しません。':'クリア '+save.progress+' / 120　★ '+stars(save)+' / 360　'+btn('worlds:free','自由演習へ'))+'</p><div class="pages">'+plural(maps.map((m,w)=>{
  let locked=mode!=='free'&&w*10>save.progress
  return '<button class="mapcard" data-a="'+(mode==='free'?'start:'+w*10+':free':'levels:'+w)+'" style="background-image:linear-gradient(transparent,#15102bee),url('+url('m'+m)+')" '+(locked?'disabled':'')+'><span>'+(w+1)+'<br>'+worldNames[w]+'</span>'+(locked?'◆':enemyIcon(w+16))+'</button>'
  }))+'</div>')
@@ -130,7 +139,7 @@ function book(tab='foes',w=0){
 function extra(){
  let l=Math.min(29,save.tower)
  page('extra','特別な防衛','<p class="dim">自由演習では、最初から全マップを選べます。</p>'+[
- ['free',0,'12のマップでボスにも挑戦。報酬なし。'],['endless',0,'5波ごとにボスが出現。どこまで守れる？'],['daily',(dayNumber()*13)%120,'毎日0時に編成とマップを更新。育成効果なし。'],['puzzle',0,'215コインで3人。開始後は配置と強化が固定。'],['tower',l,'第'+(l+1)+'階 / 30　先頭の'+(3+l%3)+'人だけで守ろう。'],['boss',0,'12体のボスを連続で撃破しよう。']
+ ['free',0,'道づくりと全12マップ。報酬なし。'],['endless',0,'5波ごとにボスが出現。どこまで守れる？'],['daily',(dayNumber()*13)%120,'毎日0時に編成とマップを更新。育成効果なし。'],['puzzle',0,'215コインで3人。開始後は配置と強化が固定。'],['tower',l,'第'+(l+1)+'階 / 30　先頭の'+(3+l%3)+'人だけで守ろう。'],['boss',0,'12体のボスを連続で撃破しよう。']
  ].map(([m,n,s])=>btn(m==='free'?'worlds:free':'start:'+n+':'+m,'<div class="row">'+enemyIcon(m==='boss'?27:m==='free'?16:n%16)+'<div style="text-align:left"><b class="large">'+modes[m]+'</b><br><small>'+s+'</small></div></div>','full')).join(''))
 }
 function ranks(m='story'){
@@ -138,24 +147,28 @@ function ranks(m='story'){
  page('rank','端末内ランキング','<p class="dim">この端末の上位10件。成績は端末内だけに保存します。</p><div class="wrap">'+Object.keys(modes).filter(k=>k!=='free').map(k=>btn('rank:'+k,modes[k],m===k?'hot':'')).join('')+'</div>'+(records.length?records.map(([pts,l,n,date],i)=>'<div class="tile line"><b>'+(i+1)+'位</b><div>'+levelName(l)+'　'+n+'波<br><small>'+new Date(date).toLocaleDateString('ja-JP')+'</small></div><strong>'+pts.toLocaleString()+' pt</strong></div>').join(''):'<p class="copy">まだ記録がありません。</p>'))
 }
 function settings(){
- sheet(title('設定')+'<p class="dim">ポケットディフェンス専用のセーブです。元のポケットミステリーには影響しません。</p>'+showMode()+btn('audio','効果音　'+(save.sound?'オン':'オフ'),'full')+btn('export','セーブを書き出す','full')+btn('import','セーブを読み込む','full')+'<p class="dim">'+(offline?'オフラインの準備完了':'初回は通信環境で読み込んでください')+'　•　v2.0</p>'+btn('close','戻る','full hot'))
+ sheet(title('設定')+'<p class="dim">ポケットディフェンス専用のセーブです。元のポケットミステリーには影響しません。</p>'+showMode()+btn('audio','効果音　'+(save.sound?'オン':'オフ'),'full')+btn('export','セーブを書き出す','full')+btn('import','セーブを読み込む','full')+'<p class="dim">'+(offline?'オフラインの準備完了':'初回は通信環境で読み込んでください')+'　•　v2.1</p>'+btn('close','戻る','full hot'))
 }
 function help(){
- sheet(title('星の城を守ろう')+'<p>① 仲間を選び、マップの「＋」をタップして配置します。金の星が付いた高台は射程が長くなります。</p><p>②「開始」で敵が進みます。仲間が自動で攻撃し、倒すとコインを獲得。敵が城に着くとHPが減り、ボスが着くと敗北です。</p><p>③ 配置した仲間をタップして強化します。Lv.3で火力型か射程型に進化。移動は準備中は無料、戦闘中は15コインです。</p><p>④ 赤い予告円に入った仲間は、着弾前に移動すると妨害を避けられます。</p><p>⑤ ゲージが満タンの仲間は必殺技が使えます。相性の良い二人の射程を重ねると連携技も使えます。</p><p class="dim">★3は拠点無傷、★2は残りHP10以上。勝利で手に入る ✦ は訓練や施設に使えます。</p>'+btn(b?'pause':'close','戻る','full hot'))
+ sheet(title('星の城を守ろう')+'<p>① 仲間を選び、枠のある空きマスをタップします。押したまま指を動かすと射程を確認でき、離すと配置します。金の星が付いた高台は射程が伸びます。</p><p>②「開始」で敵が進みます。仲間が自動で攻撃し、倒すとコインを獲得。敵が城に着くとHPが減り、ボスが着くと敗北です。</p><p>③ 配置した仲間をタップして強化します。Lv.3で火力型か射程型に進化。移動は準備中は無料、戦闘中は15コインです。</p><p>④ 赤い予告円に入った仲間は、着弾前に移動すると妨害を避けられます。</p><p>⑤ ゲージが満タンの仲間は必殺技が使えます。相性の良い二人の射程を重ねると連携技も使えます。</p><p class="dim">★3は拠点無傷、★2は残りHP10以上。勝利で手に入る ✦ は訓練や施設に使えます。</p>'+btn(b?'pause':'close','戻る','full hot'))
 }
 
 
 function openBattle(run){
- b=run;save.run=b;finished=false;close();view='battle';screenEl.hidden=true;screenEl.innerHTML=''
+ canvas.setAttribute('aria-label','戦場。枠のあるマスを選んで仲間を配置')
+ clearGesture();b=run;save.run=b;finished=false;close();view='battle';screenEl.hidden=true;screenEl.innerHTML=''
  details=false;chosen=b.hero[0]?.i??b.team[0];moving=false;rangeOn=false;effects=[];banner=null;notice=null;accum=0;autoTime=0
  image('t'+b.map);hud();paintBattle(b,now,0);persist()
 }
 function start(l,m,force=false){
  if(save.run&&!force){sheet(title('中断中の防衛があります')+'<p>新しく始めると中断中の戦闘は終了します。育成とクリア記録はそのまま残ります。</p>'+btn('resume','つづきから','full hot')+btn('new:'+l+':'+m,'新しく始める','full')+btn('close','キャンセル','full'));return}
- openBattle(beginRun(l,m,save))
+ const replay=m==='free'&&b?.custom?{cells:b.custom,blocked:b.blocked}:null
+ openBattle(beginRun(l,m,save,replay))
  if((m==='story'&&l%10===0&&l>0&&l>=save.progress)||m==='puzzle')sheet(title(worldNames[b.w])+'<div class="row">'+portrait(b.w,14)+'<p>'+(m==='puzzle'?'215コインで3人を配置しよう。戦闘開始後は、全3波を通して配置も強化も変えられないよ。':tales[b.w])+'</p></div><p class="gold">'+rules[b.w]+'</p>'+btn('close','準備する','full hot'))
 }
 function nextEnemies(){
+ let boss=b.foes.find(m=>m.boss&&m.hp>0)
+ if(boss)return '<b>'+mobNames[boss.id]+'</b>'+barEl(100*boss.hp/boss.max,'hpbar')+'<span>'+Math.ceil(100*boss.hp/boss.max)+'%</span>'
  let ids=b.state==='prep'?predict(b):b.queue
  let count={}
  for(let i of ids)count[i]=(count[i]||0)+1
@@ -175,7 +188,7 @@ function hud(){
  let status=u?'<span class="minor">攻撃 '+s.atk+'　射程 '+s.range+'</span>':'<span class="minor">'+r[0]+'</span>'
  let body='<div class="line"><span class="title">'+names[n]+' '+(u?'Lv.'+u.lv:'')+'</span>'+status+(u?barEl(Math.floor(u.gauge)):'<span>'+cash+r[1]+'</span>')+'</div>'
  let qs=u?linked(b,n):[],q=qs[0],ready=!!q&&q.a.gauge>=100&&q.z.gauge>=100
- let hint=moving?'空いている ＋ をタップ':!u?(b.coins<r[1]?'コインが足りません':'＋ に配置　｜　'+r[5]):(u.branch?r[6+u.branch]:r[0])+'　'+(q?'連携　'+q.p[2]:'必殺　'+r[5])
+ let hint=prep&&u&&!rangeOn&&!moving&&!b.wave?'仲間を選んで空きマスをタップ':moving?'移動先のマスを選択':!u?(b.coins<r[1]?'コインが足りません':'空きマスをタップ　｜　'+r[5]):(u.branch?r[6+u.branch]:r[0])+'　'+(q?'連携　'+q.p[2]:'必殺　'+r[5])
  body+='<div class="line"><span class="minor">'+hint+'</span>'+(u?'<small>'+Math.floor(u.gauge)+'%</small>':'')+'</div><div class="row">'
  if(moving)body+=btn('cancel','やめる')
  else if(u){
@@ -193,23 +206,66 @@ function hud(){
  }
  patch('dock',deck+'<div class="detail">'+body+'</div></div>')
 }
-function select(i){details=false;chosen=i;rangeOn=true;moving=false;hud()}
+function select(i){clearGesture();details=false;chosen=i;rangeOn=true;moving=false;hud()}
 function place(p){
  if(unitAt(b,chosen)&&!moving){toast('「移動」を押してから移動先を選択');return}
  if(deploy(b,chosen,p)){
  let v=unitAt(b,chosen);fx('burst',v.x,v.y,colors[v.i],42);tone('up');moving=false;rangeOn=true;persist();hud()
  }else toast(b.mode==='puzzle'&&b.wave?'戦闘開始後は配置が固定です':'コインが足りません')
 }
-canvas.addEventListener('click',e=>{
- if(!b||!modal.hidden||finished||banner)return
- let rect=canvas.getBoundingClientRect(),xx=(e.clientX-rect.left)*560/rect.width,y=(e.clientY-rect.top)*700/rect.height,x=b.mirror?560-xx:xx
- const a=b.hero.map(v=>[v.i,Math.hypot((x-v.x)*1.1,y-v.y+29)]).sort((q,r)=>q[1]-r[1])[0]
- const p=land(b).pads.map(([u,v],i)=>[i,Math.hypot(x-u,y-v)]).filter(([i])=>!b.hero.some(v=>v.pad===i)).sort((q,r)=>q[1]-r[1])[0]
- if(p&&p[1]<38&&(!unitAt(b,chosen)||moving)&&(!a||p[1]<a[1]))place(p[0])
- else if(a&&a[1]<51)select(a[0])
- else if(p&&p[1]<35)place(p[0])
- else{moving=false;rangeOn=false;hud()}
+// Pointer coordinates are converted exactly once, including on a mirrored stage.
+let hoverCell=-1,gesture=null
+function pointerCell(e){
+ const r=canvas.getBoundingClientRect()
+ return cellAt((e.clientX-r.left)*COLS*TILE/r.width,(e.clientY-r.top)*ROWS*TILE/r.height,!!b?.mirror)
+}
+function chooseCell(n,dragged){
+ if(!b||!modal.hidden||finished||banner||n<0)return
+ const map=land(b),p=map.padByCell[n],existing=b.hero.find(u=>u.pad===p)
+ if(existing){
+  if(dragged||moving&&existing.i!==chosen){toast('このマスには仲間がいます');return}
+  select(existing.i);return
+ }
+ if(b.mode==='puzzle'&&b.wave){rangeOn=false;return}
+ if(p>=0){place(p);return}
+ if(!unitAt(b,chosen)||moving){
+  toast(n===map.goal?'お城には置けません':map.road.has(n)?'道には置けません':map.water.includes(n)?'水辺には置けません':'枠のあるマスを選んでください')
+ }else rangeOn=false
+}
+function clearGesture(){
+ hoverCell=-1;gesture=null
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(!e.isPrimary||e.button!==0||!modal.hidden||view!=='editor'&&(!b||finished||banner))return
+ const n=pointerCell(e)
+ if(!isCell(n))return
+ e.preventDefault();canvas.setPointerCapture(e.pointerId)
+ gesture={id:e.pointerId,view,start:n,chosen,moving}
+ hoverCell=n
+ if(view==='editor')editCell(n,true)
 })
+canvas.addEventListener('pointermove',e=>{
+ if(!e.isPrimary||!modal.hidden)return
+ let n=pointerCell(e)
+ if(n===hoverCell)return
+ hoverCell=n
+ if(gesture?.id===e.pointerId&&view==='editor'&&isCell(n))editCell(n,false)
+})
+canvas.addEventListener('pointerup',e=>{
+ if(!gesture||gesture.id!==e.pointerId)return
+ const action=gesture,n=pointerCell(e)
+ clearGesture()
+ if(action.view!==view||!modal.hidden)return
+ if(view==='editor'){savePlan();return}
+ if(action.chosen===chosen&&action.moving===moving)chooseCell(n,action.start!==n)
+})
+canvas.addEventListener('pointerleave',()=>{hoverCell=-1})
+for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
+ if(gesture?.id===e.pointerId){clearGesture();if(view==='editor')savePlan()}
+})
+window.addEventListener('blur',clearGesture)
+
+
 function improve(path){
  let u=unitAt(b,chosen);if(!u||u.lv===3||b.coins<price(u))return
  let r=roles[chosen]
@@ -256,7 +312,7 @@ function tone(which){
  v.gain.setValueAtTime(.00001,t);v.gain.exponentialRampToValueAtTime(volume,t+.01);v.gain.exponentialRampToValueAtTime(.00001,t+len);o.connect(v);v.connect(ctx.destination);o.start(t);o.stop(t+len)
 }
 function unlock(){try{if(save.sound){soundCtx??=new (window.AudioContext||window.webkitAudioContext)();if(soundCtx.state==='suspended')soundCtx.resume()}}catch{}}
-function wave(){if(b&&startWave(b)){moving=false;rangeOn=false;autoTime=0;notice={title:'WAVE　'+b.wave,time:1.1};hud();persist()}}
+function wave(){if(b&&startWave(b)){clearGesture();moving=false;rangeOn=false;autoTime=0;notice={title:'WAVE　'+b.wave,time:1.1};hud();persist()}}
 function download(){
  let a=document.createElement('a'),src=URL.createObjectURL(new Blob([JSON.stringify(save)],{type:'application/json'}));a.download='Pocket-Defense-save.json';a.href=src;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(src),30000)
 }
@@ -270,6 +326,8 @@ document.addEventListener('click',e=>{
  let el=e.target.closest('[data-a]');if(!el||el.disabled)return
  let [act,id,sub]=el.dataset.a.split(':'),i=Number(id),j=Number(sub);unlock()
  switch(act){
+ case 'editor':openEditor();break
+ case 'edit':editAction(id);break
  case 'bring':save.team=[...new Set([...visitors,...save.team])].slice(0,8);save.visitors=[...new Set([...save.visitors,...visitors])];persist();party();toast('編成を更新しました');break
  case 'backPM':if(host)host.leave();else location.assign('../');break
  case 'show':save.show=(save.show+1)%3;persist();if(b)pauseMenu();else settings();break
@@ -323,6 +381,7 @@ function loop(ms){
  if(!modal.hidden)return
  now+=dt
  if(view==='home'){paintHome(now);return}
+ if(view==='editor'){paintEditor(now);return}
  if(!b||finished)return
  if(banner){banner.t+=dt;if(!banner.hit&&banner.t>=banner.d*.56){banner.hit=true;tone('impact');if(save.show!==2)shake=.24}if(banner.t>=banner.d){fx('burst',280,330,banner.c,210);banner=null}}
  else if(b.state==='fight'){
@@ -331,7 +390,7 @@ function loop(ms){
  if(b.state==='prep'){if(b.mode==='boss'){let w=b.wave;b.w=w;b.map=maps[w];image('t'+b.map);setLayout(b)}autoTime=b.auto?5:0;persist();hud()}
  if(b.state==='over'){paintBattle(b,now,dt);finish();return}
  if(now-lastSave>3){persist();lastSave=now}
- }else if(autoTime>0){autoTime-=dt;if(autoTime<=0)wave()}
+ }else if(autoTime>0&&!gesture){autoTime-=dt;if(autoTime<=0)wave()}
  if(now-uiTick>.18){hud();uiTick=now}
  paintBattle(b,now,dt)
 }

@@ -1,0 +1,120 @@
+// Start python3 -m http.server 8135 at the project root, then run with Playwright.
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+;(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.PM_CHROME||undefined})
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:820},isMobile:true,hasTouch:true})
+  const errors=[]
+  page.on('pageerror',e=>{errors.push(e.stack);console.error(e.stack)})
+  page.setDefaultTimeout(8000)
+  const snapshot=async (name)=>{
+   if(!process.env.PM_SHOTS)return
+   await page.waitForTimeout(180)
+   await page.screenshot({path:process.env.PM_SHOTS+'/'+name+'.png'})
+  }
+  await page.goto('http://127.0.0.1:8135/defense/')
+  const tap=a=>page.tap('[data-a="'+a+'"]')
+  const map=page.locator('#map')
+  const point=async(c,r,offsetX=.5,offsetY=.5)=>{
+   const rect=await map.boundingBox()
+   return {x:rect.x+rect.width*(c+offsetX)/8,y:rect.y+rect.height*(r+offsetY)/10}
+  }
+  const cell=async(...args)=>{let {x,y}=await point(...args);await page.touchscreen.tap(x,y)}
+  const follow=async(...points)=>{
+   for(let [i,[c,r]] of points.entries()){
+    let {x,y}=await point(c,r)
+    await page.mouse.move(x,y,{steps:i?7:1})
+    if(!i)await page.mouse.down()
+   }
+   await page.mouse.up()
+  }
+  const whenReady=()=>page.waitForFunction(()=>liveCast.atlas.naturalWidth&&ready('forts'))
+  await whenReady()
+  await tap('worlds');await tap('worlds:free');await tap('editor')
+  await page.waitForFunction(()=>ready('t0'))
+  await snapshot('gridEmpty')
+  await cell(2,3)
+  assert.equal(await page.evaluate(()=>plan.cells.length),0)
+  await follow([1,0],[1,2],[6,2],[6,4],[2,4])
+  await cell(2,7);await cell(5,7);await cell(5,9)
+  assert.ok(await page.evaluate(()=>validRoute(plan.cells,plan.blocked)))
+  await snapshot('gridDraw')
+  await tap('edit:sites');await follow([3,5],[4,5])
+  assert.deepEqual(await page.evaluate(()=>plan.blocked),[43,44])
+  await tap('edit:clear');await tap('edit:undo')
+  await tap('edit:next');await tap('edit:prev')
+  const original=await page.evaluate(()=>plan)
+  await page.reload();await whenReady();await tap('extra');await tap('worlds:free');await tap('editor')
+  assert.deepEqual(await page.evaluate(()=>plan),original)
+  await page.setViewportSize({width:844,height:390})
+  await snapshot('gridWide')
+  await tap('edit:play')
+  const units=()=>page.evaluate(()=>[b.coins,b.hero.map(u=>[u.i,u.x,u.y])])
+  const before=await units()
+  for(let pos of [[1,2],[6,2],[3,5],[5,9]])await cell(...pos)
+  assert.deepEqual(await units(),before)
+  await cell(2,3,.9,.89)
+  assert.deepEqual(await units(),[540,[[0,175,245]]])
+  await tap('select:1');await follow([3,3],[4,3])
+  assert.deepEqual(await units(),[450,[[0,175,245],[1,315,245]]])
+  await tap('move');await cell(2,3)
+  assert.deepEqual(await units(),[450,[[0,175,245],[1,315,245]]])
+  await cell(7,9)
+  assert.deepEqual(await units(),[450,[[0,175,245],[1,525,665]]])
+  await tap('wave');await page.waitForFunction(()=>b.foes.length)
+  await tap('pause');await tap('home');await page.reload();await whenReady();await tap('resume')
+  assert.deepEqual(await page.evaluate(()=>[b.custom,b.blocked,land(b).goal,b.hero[1].x]),[original.cells,original.blocked,77,525])
+  console.log('PASS custom course, restricted cells, undo, reload, exact taps, dragging, placement, move and combat')
+  await page.setViewportSize({width:390,height:820})
+  await page.evaluate(async()=>{await Promise.all(maps.map(i=>image('t'+i).decode()))})
+  for(let j=0;j<8;j++){
+   await page.evaluate(j=>{openBattle(beginRun(j*10,'free',save))},j)
+   await snapshot('layout'+j)
+   assert.ok(await page.evaluate(()=>{const map=land(b);return map.sites.every((n,p)=>{
+    const [x,y]=map.pads[p]
+    return cellAt(x,y)===n&&cellAt(560-x,y,true)===n&&!map.road.has(n)&&!map.water.includes(n)
+   })}))
+  }
+  await page.evaluate(()=>openBattle(beginRun(1,'story',save)))
+  const [x,y]=await page.evaluate(()=>land(b).pads[3])
+  await cell(7-Math.floor(x/70),Math.floor(y/70))
+  assert.deepEqual(await units(),[230,[[0,x,y]]])
+  assert.ok(await page.evaluate(()=>power(b,b.hero[0]).range===roles[0][4]+24))
+  await page.evaluate(()=>openBattle(beginRun(0,'story',save)))
+  await snapshot('gridStory')
+  await tap('select:3')
+  const preview=await point(4,6)
+  await page.mouse.move(preview.x,preview.y);await page.mouse.down()
+  await snapshot('gridTarget')
+  await page.mouse.up()
+  await tap('wave')
+  await page.waitForFunction(()=>b.foes.length>=3)
+  await snapshot('gridFight')
+  console.log('PASS eight boards, flipped hit testing and high ground')
+  assert.ok(await page.evaluate(()=>{
+   const lengths=[2380.319,2934.255,1924.915,2425.666,2217.018,2423.614,2509.643,1993.761]
+   for(let j=0;j<8;j++){
+    let old=fresh(),run=old.run=beginRun(j*10,'free',old)
+    delete run.grid
+    run.coins=900
+    for(let [k,i] of run.team.entries()){
+     deploy(run,i,k)
+     run.hero[k].x=201+k*30;run.hero[k].y=288
+    }
+    startWave(run)
+    let m=spawn(run,7,.42*lengths[j])
+    m.tx=run.hero[2].x;m.ty=run.hero[2].y;m.warn=.5;m.wind=.82
+    let next=clean(JSON.parse(JSON.stringify(old))),r=next.run
+    if(new Set(r.hero.map(u=>u.pad)).size!==8||r.foes[0].tx!==r.hero[2].x||
+      Math.abs(r.foes[0].d/pathFor(r,r.foes[0]).len-.42)>1e-6||
+      !highTile(land(r),r.hero[3].pad)||!highTile(land(r),r.hero[5].pad))return false
+    let roundtrip=clean(JSON.parse(JSON.stringify(next)))
+    if(JSON.stringify(roundtrip.run)!==JSON.stringify(r))return false
+   }
+   return true
+  }))
+  console.log('PASS previous battle saves, active warnings, high tiles and round trips')
+  assert.deepEqual(errors,[])
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
