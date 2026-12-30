@@ -7,7 +7,7 @@ function beginRun(l,mode,save,custom=null){
  const b={mode,l,w,map:maps[w],mirror:i%2===1,day,team,hero:[],foes:[],clock:0,wave:0,queue:[],timer:0,uid:0,
  total:mode==='endless'?0:mode==='boss'?12:mode==='puzzle'?3:mode==='daily'?6:mode==='tower'?4:mode==='free'?4:(l===0?4:i===9?8:5+i%4),
  level:fair?Array(18).fill(0):save.lv.slice(),buff:fair?[0,0,0]:save.boost.slice(),
- hp:20,coins:mode==='puzzle'?215:mode==='free'?600:mode==='boss'?490:290+(fair?0:save.boost[0]*10),
+ hp:20,coins:mode==='puzzle'?215:mode==='free'?600:mode==='boss'?490:290+l*3+(fair?0:save.boost[0]*10),
  state:'prep',score:0,kills:0,hits:0,live:0,turbo:0,focus:0,mark:0,combo:0,comboT:0,best:0,auto:false,win:false,
  varSeed:(l*37+day*(mode==='daily'?1:0))%127,goal:0,field:7,defeat:false}
  if(custom){b.custom=custom.cells.slice();b.blocked=custom.blocked.slice()}
@@ -71,8 +71,8 @@ function spawn(b,id,d=0,small=false,lane=b.layout===2?b.uid%2:b.layout===7?(b.wa
  if(b.mode==='hard')k*=1.17
  if(b.mode==='boss')k=1+n*.51
  let tier=boss||small?0:tierFor(b)
- let factor=['story','hard'].includes(b.mode)?1.16+.017*b.l+(b.mode==='hard'?.35:0):b.mode==='puzzle'?2.3:b.mode==='boss'?1.6:1.3
- let max=Math.round(factor*54*p*k*(boss?(id>=28?12:19):1)*(small?.31:1)*(tier===2?1.2:1))
+ let factor=['story','hard'].includes(b.mode)?1.16+.055*b.l+(b.mode==='hard'?.55:0):b.mode==='puzzle'?2.3:b.mode==='boss'?1.6:1.3
+ let max=Math.round(factor*54*p*k*(boss?(id>=28?10:15):1)*(small?.31:1)*(tier===2?1.2:1))
  let speed=(boss?43:70*sp)*(1+w*.016)*(tier===1?1.13:1)*(b.mode==='hard'?1.1:1)
  let road=pathFor(b,{lane}),[x,y,left]=at(road,d);speed*=Math.pow(road.len/1750,.65);max=Math.round(max*(b.mode==="hard"?1.86+b.l*.003:b.mode==="story"?1.24+b.l*.005:b.mode==="tower"?1.25:b.mode==="boss"?2.6:1.44))
  if(b.mode==="hard"&&id===27)max=Math.round(max*.85)
@@ -181,7 +181,7 @@ function tick(b,dt,fx){
  if(b.mode!=='puzzle')b.coins+=pay
  b.score+=Math.round((m.boss?500:30)*(1+.05*Math.min(12,b.combo)));b.kills++
  if(fx)fx('kill',m.x,m.y,m.boss?'#ffca60':'#ffe4a5',b.mode==='puzzle'?0:pay,m.id)
- }else if(m.d>=pathFor(b,m).len){b.hp=Math.max(0,b.hp-(m.boss?20:m.id===4?3:1));b.hits++;if(m.id===5)b.coins=Math.max(0,b.coins-25);if(fx)fx('leak',m.x,m.y,'#ff5566',m.id)}
+ }else if(m.d>=pathFor(b,m).len){b.hp=Math.max(0,b.hp-(m.boss?8:m.id===4?3:1));b.hits++;if(m.id===5)b.coins=Math.max(0,b.coins-25);if(fx)fx('leak',m.x,m.y,'#ff5566',m.id)}
  else alive.push(m)
  }
  b.foes=alive
