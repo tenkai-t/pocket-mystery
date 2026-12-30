@@ -688,28 +688,57 @@ window.Pocket=(()=>{
   g.beginPath();
   if(g.roundRect)g.roundRect(sx,sy,sw,sh,3);else g.rect(sx,sy,sw,sh);
   g.clip();
-  // Broadcast picture: sky gradient, sun and hills in the category colour.
-  const grad=g.createLinearGradient(0,sy,0,sy+sh);
-  grad.addColorStop(0,'#bfe3ff');grad.addColorStop(.65,'#e8f6ff');grad.addColorStop(1,'#fff3d6');
-  g.fillStyle=grad;g.fillRect(sx,sy,sw,sh);
-  g.fillStyle='#ffd75e';g.beginPath();g.arc(sx+18,sy+6,3.2,0,7);g.fill();
-  g.fillStyle=color;g.globalAlpha=.55;
-  g.beginPath();g.moveTo(sx,sy+14);g.lineTo(sx+7,sy+8);g.lineTo(sx+13,sy+14);g.closePath();g.fill();
-  g.beginPath();g.moveTo(sx+9,sy+14);g.lineTo(sx+17,sy+9);g.lineTo(sx+24,sy+14);g.closePath();g.fill();
-  g.globalAlpha=1;
-  // Category strip like a news programme.
-  g.fillStyle=color;g.fillRect(sx,sy,sw,6);
+  // Broadcast picture: scenes switch like a news programme.
+  const scene=Math.floor(t/4000)%4;
+  const py=sy+5,ph=8;
+  const grad=g.createLinearGradient(0,py,0,py+ph);
+  grad.addColorStop(0,scene===0?'#2b4a7a':'#bfe3ff');
+  grad.addColorStop(1,scene===0?'#4a7ab5':'#fff3d6');
+  g.fillStyle=grad;g.fillRect(sx,py,sw,ph);
+  if(scene===0){
+   // News caster at the desk.
+   g.fillStyle='rgba(255,255,255,.25)';g.fillRect(sx+2,py+1,7,4);g.fillRect(sx+15,py+1,7,4);
+   g.fillStyle='#f2c9a4';g.beginPath();g.arc(sx+12,py+3.4,2.6,0,7);g.fill();
+   g.fillStyle='#4a3226';g.beginPath();g.arc(sx+12,py+2.6,2.7,Math.PI,0);g.fill();
+   g.fillStyle='#26355e';g.fillRect(sx+8.5,py+5.6,7,2.4);
+   g.fillStyle='#fff';g.fillRect(sx+11.2,py+5.6,1.6,2.4);
+   g.fillStyle='#d8505e';g.fillRect(sx+11.6,py+5.8,.8,1.8);
+   g.fillStyle='#7a4a2e';g.fillRect(sx+4,py+7.2,16,0.8);
+  }else if(scene===1){
+   g.fillStyle='#ffd75e';g.beginPath();g.arc(sx+18,py+2.6,2.4,0,7);g.fill();
+   g.fillStyle=color;g.globalAlpha=.55;
+   g.beginPath();g.moveTo(sx,py+ph);g.lineTo(sx+7,py+2);g.lineTo(sx+13,py+ph);g.closePath();g.fill();
+   g.beginPath();g.moveTo(sx+9,py+ph);g.lineTo(sx+17,py+3);g.lineTo(sx+24,py+ph);g.closePath();g.fill();
+   g.globalAlpha=1;
+  }else if(scene===2){
+   // City skyline with lit windows.
+   g.fillStyle='#5a6b8a';
+   [[1,4,4],[6,2,5],[12,5,4],[17,3,6]].forEach(([bx,bh,bw])=>g.fillRect(sx+bx,py+ph-bh,bw,bh));
+   g.fillStyle='#ffe9a3';
+   for(let j=0;j<8;j++)g.fillRect(sx+2+(j*3)%20,py+ph-2-(j%3),1,1);
+   g.fillStyle=color;g.fillRect(sx,py+ph-1,sw,1);
+  }else{
+   // Weather: sun, cloud and rain.
+   g.fillStyle='#ffd75e';g.beginPath();g.arc(sx+6,py+2.8,2.4,0,7);g.fill();
+   g.fillStyle='#fff';
+   g.beginPath();g.arc(sx+14,py+3.4,2.6,0,7);g.arc(sx+17.5,py+3.8,2,0,7);g.fill();
+   g.strokeStyle='#3f7fbf';g.lineWidth=.8;g.beginPath();
+   for(let j=0;j<4;j++){g.moveTo(sx+12+j*3,py+6);g.lineTo(sx+11.4+j*3,py+7.6)}
+   g.stroke();
+  }
+  // Category strip like a news programme (no clock: it overlapped).
+  g.fillStyle=color;g.fillRect(sx,sy,sw,5);
   g.fillStyle='#fff';g.font='bold 5px sans-serif';g.textAlign='left';g.textBaseline='middle';
-  g.fillText(it?it.cat:'ニュース',sx+2,sy+3.5);
-  g.textAlign='right';g.fillText(fmtClock(Date.now()),sx+sw-2,sy+3.5);g.textAlign='left';
+  g.fillText(it?it.cat:'ニュース',sx+2,sy+2.8);
+  g.textAlign='right';g.fillText('NHK',sx+sw-2,sy+2.8);g.textAlign='left';
   // Scrolling headline ticker at the bottom of the screen.
-  g.fillStyle='rgba(10,16,34,.92)';g.fillRect(sx,sy+sh-8,sw,8);
+  g.fillStyle='rgba(10,16,34,.92)';g.fillRect(sx,sy+sh-7,sw,7);
   const tvTitle=it?it.title:(tvRoom.loading?'ニュースを読み込んでいます…':'ニュースを取得できませんでした');
-  g.font='bold 8px sans-serif';
+  g.font='bold 7px sans-serif';
   const ttw=g.measureText(tvTitle).width,tspan=ttw+sw;
-  const toff=((t-tvRoom.since)/20)%tspan;
+  const toff=((t-tvRoom.since)/34)%tspan;
   g.fillStyle='#fff';
-  g.fillText(tvTitle,sx+sw-toff,sy+sh-3.5);
+  g.fillText(tvTitle,sx+sw-toff,sy+sh-3.2);
   // Scanlines and glass shine.
   g.fillStyle='rgba(20,30,60,.10)';
   for(let y=sy+1;y<sy+sh;y+=3)g.fillRect(sx,y,sw,1);
