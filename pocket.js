@@ -154,7 +154,7 @@ window.Pocket=(()=>{
   let n=el('div');n.id='pmtip';n.hidden=true;modal.append(n);document.body.append(modal);modal.onclose=()=>{if(!modal.open)document.body.append(n)};modal.addEventListener('beforetoggle',e=>{if(e.newState==='open')modal.append(n)});
   pin=el('img');pin.id='pm-pin';pin.onclick=()=>pin.classList.toggle('zoom');exCv.parentNode.append(pin);anchor();
   let menu=el('div',null,'mini pm-menu');$('mtabs').after(menu);
-  btn('✦ 探偵手帳',home,menu);btn('道具',toolsPage,menu);btn('地図',mapPage,menu);btn('特技',()=>{if(mode!=='explore')setMode('explore');if(api.skills)api.skills();else{$('pty').hidden=false;renderParty();$('pty').scrollIntoView()}},menu);
+  btn('✦ 探偵手帳',home,menu);btn('道具',toolsPage,menu);btn('地図',mapPage,menu);btn('特技',()=>{if(api.skills)api.skills();else{$('pty').hidden=false;renderParty();$('pty').scrollIntoView()}},menu);
   pages.push(['証拠と発見',()=>library()],['お気に入り',()=>library(true)],['手書きメモ',sketch],['写真アルバム',album],['推理ボード',board],['会話履歴',()=>{view('会話履歴');for(let t of book.history.slice().reverse())put(t,'pm-card')}],['セーブの引っ越し',backup],['道具と合成',toolsPage],['ふりがな',reading]);
   let oldDraw=exDraw,oldUpdate=exUpdate,oldAct=interact,oldDlg=renderDlg,oldSet=setArea,oldMode=setMode;
   setArea=n=>{stop();oldSet(n)};setMode=m=>{stop();oldMode(m)};
@@ -390,6 +390,7 @@ window.Pocket=(()=>{
   for(const p of combos){
    const [c,d,t]=p,ready=order.includes(c)&&order.includes(d);
    btn(t+'　'+NAMES2[c]+' ＋ '+NAMES2[d]+(ready?'':'　編成'),()=>{
+    if(mode!=='explore'){tip('連携技はたんけん中に使えるよ');return}
     if(!ready){let rest=order.filter(v=>v!==c&&v!==d);order=[rest[0],c,d];EX.order=order.slice();saveEx();renderLeaders();resetToParty();skills();return}
     if(q&&p===pair()){bridge(p);return}
     if(!q){tip('追加ステージで連携が使えるよ');return}
@@ -407,6 +408,7 @@ window.Pocket=(()=>{
  }
  let tracking=0;
  function cast(c){
+  if(mode!=='explore'){tip(NAMES2[c]+'の特技：'+(Cast.guests[c]?.talent||talents[ALL7.indexOf(c)])+'（たんけん中に使えるよ）');return}
   close();setLeader(c);perform(c);let q=quests[AREA],o=nextObj();
   if(c==='shion')return say(['星の導き　✦ '+hintText()]);
   if(c==='riku'){
@@ -1250,7 +1252,7 @@ window.addEventListener('DOMContentLoaded',()=>{
  const css=document.createElement('style');
  css.textContent='#pdPortal{margin:0;border:0;padding:0;max-width:none;max-height:none;width:100%;height:100dvh;background:#100e29;overflow:hidden}#pdPortal::backdrop{background:#100e29}#pdPortal iframe{display:block;width:100%;height:100%;border:0}#pdLaunch{font:700 15px system-ui;border:1px solid #d5b467;color:#ffe4a7;border-radius:14px;padding:11px 24px;background:linear-gradient(#483379,#211c48);margin-top:15px;cursor:pointer}#mtabs #pdTab{color:#ffeaad;background:linear-gradient(#4e3779,#271c4c);border-color:#c39a60}#pdExit{position:absolute;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));border:1px solid #dbbd7c;background:#211c48;color:#ffe19d;padding:10px;border-radius:12px}';
  document.head.append(css);document.body.append(dialog);
- document.getElementById('mtabs').append(tab);
+
  document.getElementById('startBtn')?.after(launch);
  let frame,prev,wasOn,scroll;
  const leave=()=>{
@@ -1268,6 +1270,6 @@ window.addEventListener('DOMContentLoaded',()=>{
   frame.onload=()=>{if(frame?.contentWindow?.defenseSuspend)exit.remove()};
   dialog.append(frame,exit);dialog.showModal();frame.focus()
  }
- tab.onclick=launch.onclick=enter;
+ launch.onclick=enter;
  dialog.oncancel=e=>{e.preventDefault();leave()};
 })
