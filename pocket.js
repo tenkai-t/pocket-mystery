@@ -673,53 +673,67 @@ window.Pocket=(()=>{
  }
  function drawTvRoom(){
   if(!tvRoom.on||floor||mode!=='room')return;
+  const tv=room.items.find(i=>i.t==='tv'&&!(i.r||0));
+  if(!tv)return;
   const g=roomCv.getContext('2d');
-  g.save();g.setTransform(roomCv.width/384,0,0,roomCv.width/384,0,0);g.imageSmoothingEnabled=false;
   const t=nowMs();
-  if(tvRoom.items.length&&t-tvRoom.since>6000){tvRoom.idx=(tvRoom.idx+1)%tvRoom.items.length;tvRoom.since=t}
+  if(tvRoom.items.length&&t-tvRoom.since>9000){tvRoom.idx=(tvRoom.idx+1)%tvRoom.items.length;tvRoom.since=t}
   const it=tvRoom.items[tvRoom.idx];
   const color=it?TV_CAT_COLORS[it.cat]||'#d8505e':'#5a6b8a';
-  // Glow on the TV furniture itself.
-  const tv=room.items.find(i=>i.t==='tv');
-  if(tv){
-   const v=itemDims(tv),p=fp(tv);
-   const x0=tv.x*GU+(p.w*GU-v.w)/2,y1=FY0+(tv.y+p.h)*GU,y0=y1-v.h;
-   const sx=x0+5,sy=y0+5,sw=v.w-10,sh=v.h-16;
-   g.fillStyle='#10182e';g.fillRect(sx,sy,sw,sh);
-   g.fillStyle=color;g.fillRect(sx,sy,sw,8);
-   g.fillStyle='#fff';g.font='bold 7px sans-serif';g.textAlign='left';g.textBaseline='middle';
-   g.fillText(it?it.cat:'ニュース',sx+3,sy+4.5);
-   // The headline itself scrolls across the TV screen.
-   const tvTitle=it?it.title:(tvRoom.loading?'ニュースを読み込んでいます…':'ニュースを取得できませんでした');
-   g.font='bold 11px sans-serif';
-   const ttw=g.measureText(tvTitle).width,tspan=ttw+sw;
-   const toff=((t-tvRoom.since)/22)%tspan;
-   g.save();g.beginPath();g.rect(sx,sy+8,sw,sh-8);g.clip();
-   g.fillStyle='rgba(255,255,255,.95)';
-   g.fillText(tvTitle,sx+sw-toff,sy+8+(sh-8)/2+0.5);
+  const spr=furnSpr('tv',0),p=fp(tv);
+  const ox=tv.x*GU+(p.w*GU-spr.w)/2-1,oy=FY0+(tv.y+p.h)*GU-spr.h-1;
+  // The screen inside the rounded frame (measured from the TV sprite).
+  const sx=ox+8,sy=oy+12,sw=24,sh=20;
+  g.save();g.setTransform(roomCv.width/384,0,0,roomCv.width/384,0,0);g.imageSmoothingEnabled=false;
+  g.beginPath();
+  if(g.roundRect)g.roundRect(sx,sy,sw,sh,3);else g.rect(sx,sy,sw,sh);
+  g.clip();
+  // Broadcast picture: sky gradient, sun and hills in the category colour.
+  const grad=g.createLinearGradient(0,sy,0,sy+sh);
+  grad.addColorStop(0,'#bfe3ff');grad.addColorStop(.65,'#e8f6ff');grad.addColorStop(1,'#fff3d6');
+  g.fillStyle=grad;g.fillRect(sx,sy,sw,sh);
+  g.fillStyle='#ffd75e';g.beginPath();g.arc(sx+18,sy+6,3.2,0,7);g.fill();
+  g.fillStyle=color;g.globalAlpha=.55;
+  g.beginPath();g.moveTo(sx,sy+14);g.lineTo(sx+7,sy+8);g.lineTo(sx+13,sy+14);g.closePath();g.fill();
+  g.beginPath();g.moveTo(sx+9,sy+14);g.lineTo(sx+17,sy+9);g.lineTo(sx+24,sy+14);g.closePath();g.fill();
+  g.globalAlpha=1;
+  // Category strip like a news programme.
+  g.fillStyle=color;g.fillRect(sx,sy,sw,6);
+  g.fillStyle='#fff';g.font='bold 5px sans-serif';g.textAlign='left';g.textBaseline='middle';
+  g.fillText(it?it.cat:'ニュース',sx+2,sy+3.5);
+  g.textAlign='right';g.fillText(fmtClock(Date.now()),sx+sw-2,sy+3.5);g.textAlign='left';
+  // Scrolling headline ticker at the bottom of the screen.
+  g.fillStyle='rgba(10,16,34,.92)';g.fillRect(sx,sy+sh-8,sw,8);
+  const tvTitle=it?it.title:(tvRoom.loading?'ニュースを読み込んでいます…':'ニュースを取得できませんでした');
+  g.font='bold 8px sans-serif';
+  const ttw=g.measureText(tvTitle).width,tspan=ttw+sw;
+  const toff=((t-tvRoom.since)/20)%tspan;
+  g.fillStyle='#fff';
+  g.fillText(tvTitle,sx+sw-toff,sy+sh-3.5);
+  // Scanlines and glass shine.
+  g.fillStyle='rgba(20,30,60,.10)';
+  for(let y=sy+1;y<sy+sh;y+=3)g.fillRect(sx,y,sw,1);
+  g.fillStyle='rgba(255,255,255,.18)';
+  g.beginPath();g.moveTo(sx+3,sy+sh);g.lineTo(sx+11,sy);g.lineTo(sx+16,sy);g.lineTo(sx+8,sy+sh);g.closePath();g.fill();
+  g.restore();
+  // Characters standing in front of the TV stay in front of the picture.
+  const tvBottom=FY0+(tv.y+p.h)*GU;
+  for(const o of chars){
+   if(!room.mem.includes(o.c))continue;
+   const sleeping=o.state==='sleep';
+   if((sleeping?o.y+60:o.y)<=tvBottom)continue;
+   const A=D.chars[o.c].anims[o.anim];
+   const idxs=o.anim==='sleep'?(D.chars[o.c].sleepIdx||[1,2,3,4,5]):A.map((_,i)=>i);
+   const idx=idxs[o.fi%idxs.length];
+   const an2=o.state==='walk'?o.anim+vsuf(o.c,o.view):o.anim;
+   const spr2=charSpr(o.c,an2,idx);
+   const base=sleeping?spr2.base:footBase(o.c);
+   const q=roomCv.width/384,dy=Math.round(o.y*q-base),X0=Math.round(o.x*q);
+   g.save();g.setTransform(1,0,0,1,0,0);
+   if(o.face<0&&Cast.mirror(o.c,an2)){g.translate(X0,0);g.scale(-1,1);g.drawImage(spr2.cv,-spr2.cx,dy)}
+   else g.drawImage(spr2.cv,X0-spr2.cx,dy);
    g.restore();
-   g.fillStyle='rgba(160,210,255,.35)';g.fillRect(sx,sy,sw,3);
   }
-  // Readable headline bar at the bottom of the room screen.
-  g.fillStyle='rgba(16,20,40,.92)';g.fillRect(0,336-36,384,36);
-  g.fillStyle=color;g.fillRect(0,336-36,384,3);
-  g.fillStyle=color;
-  const badge=it?it.cat:'ニュース';
-  g.font='bold 12px sans-serif';g.textAlign='left';g.textBaseline='middle';
-  const bw=g.measureText(badge).width+16;
-  g.fillRect(8,336-28,bw,20);
-  g.fillStyle='#fff';g.fillText(badge,16,336-17);
-  const title=it?it.title:(tvRoom.loading?'ニュースを読み込んでいます…':'ニュースを取得できませんでした');
-  g.font='bold 14px sans-serif';
-  const tx=8+bw+10,avail=384-tx-10,tw=g.measureText(title).width;
-  g.save();g.beginPath();g.rect(tx,336-36,avail,36);g.clip();
-  if(tw<=avail)g.fillText(title,tx,336-17);
-  else{
-   const span=tw+60,off=((t-tvRoom.since)/28)%span;
-   g.fillText(title,tx-off,336-17);g.fillText(title,tx-off+span,336-17);
-  }
-  g.restore();
-  g.restore();
  }
  function tvNews(){
   view('テレビ');
@@ -802,10 +816,9 @@ window.Pocket=(()=>{
   roomCv.addEventListener('pointerdown',e=>{
    if(floor||mode!=='room'||!$('editUI').hidden)return;
    const[lx,ly]=evPos(e),it=hit(lx,ly);
-   if(tvRoom.on&&ly>=300){e.stopImmediatePropagation();e.preventDefault();sfx('pick');tvNews();return}
    if(it&&it.t==='tv'){e.stopImmediatePropagation();e.preventDefault();sfx('pick');toggleTvRoom()}
   },true);
-  api.floor=changeFloor;api.dress=wardrobe;api.garden=garden;api.catalogue=catalogue;
+  api.floor=changeFloor;api.dress=wardrobe;api.garden=garden;api.catalogue=catalogue;api.tvNews=tvNews;
  });
 
 
