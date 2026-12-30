@@ -726,11 +726,10 @@ window.Pocket=(()=>{
    for(let j=0;j<4;j++){g.moveTo(sx+12+j*3,py+6);g.lineTo(sx+11.4+j*3,py+7.6)}
    g.stroke();
   }
-  // Category strip like a news programme (no clock: it overlapped).
+  // Category is shown by the strip colour only; the strip shows the time.
   g.fillStyle=color;g.fillRect(sx,sy,sw,5);
-  g.fillStyle='#fff';g.font='bold 5px sans-serif';g.textAlign='left';g.textBaseline='middle';
-  g.fillText(it?it.cat:'ニュース',sx+2,sy+2.8);
-  g.textAlign='right';g.fillText('NHK',sx+sw-2,sy+2.8);g.textAlign='left';
+  g.fillStyle='#fff';g.font='bold 5px sans-serif';g.textAlign='right';g.textBaseline='middle';
+  g.fillText(fmtClock(Date.now()),sx+sw-2,sy+2.8);g.textAlign='left';
   // Scrolling headline ticker at the bottom of the screen.
   g.fillStyle='rgba(10,16,34,.92)';g.fillRect(sx,sy+sh-7,sw,7);
   const tvTitle=it?it.title:(tvRoom.loading?'ニュースを読み込んでいます…':'ニュースを取得できませんでした');
