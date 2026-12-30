@@ -55,8 +55,8 @@ function upgrade(b,u,path=0){
 function power(b,u){
  let i=u.i,r=roles[i],aura=i!==4&&b.hero.some(v=>v.i===4&&dist(u,v)<180)
  let atk=r[2]*(1+.05*b.level[i]+b.buff[1]*.04)*(1+(u.lv-1)*.65)*(u.branch===1?1.46:1)*(aura?1.24:1)
- let range=r[4]+(u.lv-1)*9+(highTile(land(b),u.pad)?24:0)+(u.branch===2?46:0)+(b.focus>0?70:0)
- let cd=r[3]*(b.w===1||b.w===5?.91:1)*(b.turbo>0?.56:1)*(u.branch===2?.81:1)*(u.sick>0?1.55:1)
+ let range=r[4]+(u.lv-1)*9+(highTile(land(b),u.pad)?HIGH_RANGE:0)+(u.branch===2?46:0)+(b.focus>0?FOCUS_RANGE:0)
+ let cd=r[3]*(b.w===1||b.w===5?.91:1)*(b.turbo>0?TURBO_DELAY:1)*(u.branch===2?.81:1)*(u.sick>0?1.55:1)
  return {atk:Math.round(atk),range,cd}
 }
 const flying=id=>[2,6,12,25,26,29,30].includes(id)
@@ -81,7 +81,7 @@ function spawn(b,id,d=0,small=false,lane=b.layout===2?b.uid%2:b.layout===7?(b.wa
 }
 function hurt(m,dmg,fx,color,plain=false){
  if(m.hp<=0)return
- let val=Math.max(1,Math.round(dmg*(m.weak>0?1.42:!plain&&[8,14].includes(m.id)?.72:1)))
+ let val=Math.max(1,Math.round(dmg*(m.weak>0?WEAK_HIT:!plain&&[8,14].includes(m.id)?.72:1)))
  m.hp-=val;m.flash=.11
  if(fx)fx('hit',m.x,m.y,color,val)
 }
@@ -100,17 +100,20 @@ function strike(b,u,m,s,fx){
  }}
  }else{
  hit(m,h)
- if(i===2){m.slow=1.36;if(u.branch===2)m.ice=.28}
- if(i===3&&![12,15].includes(m.id)){m.burn=2.4;m.dot=h*.48}
+ // A normal hit must not cut short a longer special or combo.
+ if(i===2){m.slow=Math.max(m.slow,1.36);if(u.branch===2)m.ice=Math.max(m.ice,.28)}
+ if(i===3&&![12,15].includes(m.id)){
+  if(m.burn<=0||m.dot<=h*.48){m.burn=Math.max(m.burn,2.4);m.dot=h*.48}
+ }
  if(i===6){let v=b.foes.find(x=>x!==m&&x.hp>0&&dist(u,x)<s.range)||m;hit(v,h);if(fx)fx('bolt',u.x,u.y,c,i,v.x,v.y)}
  if(i===7&&!m.boss)m.d=Math.max(0,m.d-18)
- if(i===8)m.ice=m.boss?.14:.38
- if(i===11||i===12)m.weak=2.6
+ if(i===8)m.ice=Math.max(m.ice,m.boss?.14:.38)
+ if(i===11||i===12)m.weak=Math.max(m.weak,2.6)
  if(i===13)for(let v of b.foes)if(v!==m&&dist(v,m)<60)hit(v,h*.56)
- if(i===14)for(let v of b.foes)if(dist(v,m)<80)v.weak=2
+ if(i===14)for(let v of b.foes)if(dist(v,m)<80)v.weak=Math.max(v.weak,2)
  if(i===15&&(u.swings=(u.swings||0)+1)%3===0)hit(m,h*.55)
- if(i===16)m.slow=1.2
- if(i===17)m.ice=m.boss?.1:.25
+ if(i===16)m.slow=Math.max(m.slow,1.2)
+ if(i===17)m.ice=Math.max(m.ice,m.boss?.1:.25)
  }
 }
 function linked(b,i){
@@ -119,20 +122,27 @@ function linked(b,i){
 function unleash(b,i,duo=-1,fx){
  let u=unitAt(b,i),q=duo<0?null:linked(b,i).find(x=>x.k===duo)
  if(b.state!=='fight'||!u||u.gauge<100||!b.foes.length||(duo>=0&&(!q||q.a.gauge<100||q.z.gauge<100)))return false
- let who=q?[q.a,q.z]:[u],code=q?12+duo:i<12?i:30+i-12
+ // Effects live with the description. No shared numeric offsets between solo and duo skills.
+ const who=q?[q.a,q.z]:[u],effect=q?q.p[3]:roles[i][6]
  for(let a of who){a.skill=1.1;a.gauge=0}
- let dmg=(q?260:130)*(1+b.l*.009+b.wave*.1)*(1+.2*(u.lv-1)),first=b.foes.reduce((a,v)=>a.d>v.d?a:v)
- if([24,26,35].includes(code))b.hp=Math.min(20,b.hp+(code===24?0:4))
- if([4,9,14,17,21].includes(code))b.hp=Math.min(20,b.hp+({4:5,9:3,14:5,17:7,21:10})[code])
- if([10,19,20].includes(code))b.turbo=code===20?16:9
- if(code===19)b.focus=12
+ const dmg=(q?260:130)*(1+b.l*.009+b.wave*.1)*(1+.2*(u.lv-1))
+ const first=effect.front&&b.foes.reduce((a,v)=>a.d>v.d?a:v)
+ if(effect.heal)b.hp=Math.min(20,b.hp+effect.heal)
+ if(effect.turbo)b.turbo=Math.max(b.turbo,effect.turbo)
+ if(effect.focus)b.focus=Math.max(b.focus,effect.focus)
  for(let m of b.foes){
- let mult=[5,33].includes(code)?(m===first?5:.45):code===18?(m.ice>0||m.slow>0?3:1.6):code===15&&flying(m.id)?3:[0,1,13].includes(code)?1.75:1
- hurt(m,dmg*mult,fx,colors[i],true)
- if([2,8,12,14,16,26,34,35].includes(code))m.ice=(code===12?6:4)*(m.boss?.52:1)
- if([7,9,16,25,31].includes(code))m.d=Math.max(0,m.d-(m.boss?80:205))
- if([11,6,24,30,32].includes(code)){m.weak=9;m.hidden=false}
- if([3,13].includes(code)){m.burn=6;m.dot=dmg*.39}
+  let mult=effect.mult||1
+  if(effect.front)mult=m===first?effect.front:effect.others
+  if(effect.thermal)mult=m.ice>0||m.slow>0?effect.thermal:effect.others
+  if(effect.antiAir&&flying(m.id))mult=effect.antiAir
+  hurt(m,dmg*mult,fx,colors[i],true)
+  if(effect.stop)m.ice=Math.max(m.ice,effect.stop*(m.boss?BOSS_STOP:1))
+  if(effect.push){
+   m.d=Math.max(0,m.d-(m.boss?BOSS_PUSH:PUSH))
+   ;[m.x,m.y,m.left]=at(pathFor(b,m),m.d)
+  }
+  if(effect.weak){m.weak=Math.max(m.weak,effect.weak);m.hidden=false}
+  if(effect.burn){m.burn=effect.burn;m.dot=dmg*.39}
  }
  if(fx)fx('ultimate',280,330,colors[i],who.map(x=>x.i),q?q.p[2]:roles[i][5],duo)
  return true
@@ -147,7 +157,7 @@ function tick(b,dt,fx){
  if(b.w===2)m.d=Math.max(0,m.d-62)
  if(b.w===6)hurt(m,65,fx,'#ff8f37')
  }
- if(b.w===7&&b.foes.length){let a=b.foes.reduce((v,m)=>m.d>v.d?m:v);a.ice=2;hurt(a,125,fx,'#b6faff')}
+ if(b.w===7&&b.foes.length){let a=b.foes.reduce((v,m)=>m.d>v.d?m:v);a.ice=Math.max(a.ice,2);hurt(a,125,fx,'#b6faff')}
  if(fx&&[2,6,7].includes(b.w))fx('field',280,280,colors[b.w],b.w)
  }
  

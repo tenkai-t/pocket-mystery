@@ -112,7 +112,7 @@ function paintEditor(t){
    continue
   }
   const next=!editingSites&&(last==null?row(n)===0:adjacent(n,last))
-  siteFrame(x,y,editingSites,next||hoverCell===n,false,!next&&!editingSites)
+  siteFrame(x,y,editingSites,next||hoverCell===n,!next&&!editingSites)
   if(next)spark(x,y,8+Math.sin(t*4)*2,gold,'#815122')
  }
  if(cells.length){

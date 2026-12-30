@@ -79,3 +79,5 @@ button,input{font:inherit;color:inherit}button{cursor:pointer;font-weight:700;bo
 .courseHint{font-size:3.25cqw;line-height:1.55;min-height:12cqw;display:flex;align-items:center;padding:1.3cqw 2.5cqw;color:#fff4dd;background:#0d0a2c80;border-radius:2cqw}
 #map{touch-action:none;-webkit-touch-callout:none}
 
+
+.detail .highHint,.sheet .highHint{font-weight:800;color:#ffdf79}

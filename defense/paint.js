@@ -198,7 +198,30 @@ function cinematic(t,p){
  line([[274,y+44],[502,y+44]],gold,1.5);spark(388,y+44,8,gold)
  g.restore()
 }
-function siteFrame(x,y,active,focus,high,dim=false){
+// The coloured pedestal stays on the cell even after its unit moves or attacks.
+function highPlatform(x,y,t,occupied,focus){
+ g.save();g.translate(x,y)
+ const shine=!reduced&&!occupied?Math.sin(t*3):0
+ const edge=focus?'#fffef2':'#ffdf74'
+ if(!occupied)glow(0,0,49+shine*3,'#ffde6aae')
+ box(-33,-30,66,64,'#a1511e',8,'#4b281e',3)
+ box(-33,-33,66,62,'#ffbf39',8,'#572e23',2.5)
+ box(-30,-30,60,56,occupied?'#67421fbf':'#2c2353',6,edge,3)
+ for(let a of [-1,1]){
+  line([[a*26,29],[a*16,29]],'#ffdc70',2)
+  if(!occupied)spark(a*20,-10+shine*1.6,4+shine,'#fff6b3')
+ }
+ if(occupied){
+  // Keep the badge clear of both the portrait and the level stars at the feet.
+  box(-33,-33,23,23,'#322052',6,'#ffda69',2)
+  star(-21.5,-21,9.5,'#ffcb36','#fffaad',1.3)
+ }else{
+  star(0,-12,14+shine,'#ffca34','#fff4a8',2)
+  tx('高台',0,13,19,'#fff5bb','center',JP,900)
+ }
+ g.restore()
+}
+function siteFrame(x,y,active,focus,dim=false){
  const edge=focus?'#ffe182':active?'#fffbd2c4':'#fffde480'
  const inner=focus?'#fff6a250':active?'#e1ffc72b':'#ffffee0a'
  g.save()
@@ -210,7 +233,6 @@ function siteFrame(x,y,active,focus,high,dim=false){
    line([[x+a*23,y+k*32],[x+a*32,y+k*32],[x+a*32,y+k*23]],focus?'#fff4b7':'#fffddba1',focus?4:2)
   }
  }
- if(high)star(x+22,y-21,9,gold,'#663f23',1.6)
  g.restore()
 }
 function guidance(board,t,X){
@@ -235,13 +257,15 @@ function guidance(board,t,X){
 function drawSites(map,t,X,u){
  const locked=b.mode==='puzzle'&&b.wave>0
  const placing=(!u||moving)&&!locked
- if(locked||(!placing&&b.state!=='prep'))return
- let preview=null
+ const showPads=!locked&&(placing||b.state==='prep')
+ const preview=placementPreview(map,u)
  for(let [p,[x,y]] of map.pads.entries()){
-  if(b.hero.some(q=>q.pad===p))continue
-  const focus=placing&&hoverCell===map.sites[p]
-  siteFrame(X(x),y,placing,focus,highTile(map,p))
-  if(focus)preview={i:chosen,lv:1,branch:0,...u,x,y,pad:p}
+  const high=highTile(map,p)
+  if(!showPads&&!high)continue
+  const taken=b.hero.some(q=>q.pad===p)
+  const focus=preview?.pad===p
+  if(high)highPlatform(X(x),y,t,taken||focus,focus)
+  else if(!taken)siteFrame(X(x),y,placing,focus)
  }
  if(!preview)return
  let x=X(preview.x),y=preview.y,r=power(b,preview).range

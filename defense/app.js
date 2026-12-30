@@ -106,7 +106,7 @@ function party(){
 }
 function profile(i){
  let r=roles[i],ok=owned(save,i),cost=(1+save.lv[i])*8,can=save.lv[i]<10
- sheet('<div class="row">'+portrait(i,9)+'<div><h2>'+names[i]+'　Lv.'+heroLevel(save,i)+'</h2><div class="gold">'+r[0]+'　'+cash+r[1]+'</div></div></div><p>攻撃 '+Math.round(r[2]*(1+.05*save.lv[i]))+'　射程 '+r[4]+'　間隔 '+r[3]+' 秒<br>必殺技「'+r[5]+'」　'+r[6]+'<br>進化　'+r[7]+' ／ '+r[8]+'</p><div class="dim">'+pairs.filter(a=>a.slice(0,2).includes(i)).map(p=>p[2]+' ＋ '+names[p[0]===i?p[1]:p[0]]).join('<br>')+'</div><hr>'+
+ sheet('<div class="row">'+portrait(i,9)+'<div><h2>'+names[i]+'　Lv.'+heroLevel(save,i)+'</h2><div class="gold">'+r[0]+'　'+cash+r[1]+'</div></div></div><p>攻撃 '+Math.round(r[2]*(1+.05*save.lv[i]))+'　射程 '+r[4]+'　間隔 '+r[3]+' 秒<br>必殺技「'+r[5]+'」　'+skillDescription(r[6])+'<br>進化　'+r[7]+' ／ '+r[8]+'</p><div class="dim">'+pairs.filter(a=>a.slice(0,2).includes(i)).map(p=>p[2]+' ＋ '+names[p[0]===i?p[1]:p[0]]).join('<br>')+'</div><hr>'+
  (ok?'<div class="tabs">'+btn('swap:'+i,'入れ替え')+btn('train:'+i,can?'訓練　✦ '+cost:'訓練完了','hot',!can||save.dust<cost)+'</div><p class="dim">星のかけら ✦ '+save.dust+'　訓練ごとに攻撃 +5％</p>'+btn('style:'+i,'星飾り　'+['なし','金の星','水の星','花の星'][save.style[i]]+'　›','full'):'第'+(i-5)+'章をクリアすると仲間になります。')+btn('close','閉じる','full'))
 }
 function swap(i){
@@ -132,7 +132,7 @@ function book(tab='foes',w=0){
  return '<div class="row tile">'+enemyIcon(id)+'<div><b>'+(save.found[id+'-'+(w===4?0:w)]?'★ ':'')+mobNames[id]+'</b><br><small>'+(id>=16?['仲間を呼ぶ','仲間の攻撃を遅くする','急加速する','自分を回復する'][id%4]:traits[j]+['','・加速','・高体力','・隠れ身'][w])+'</small></div></div>'
  }).join('')
  }else if(tab==='links'){
- list='<p class="copy">二人の射程を重ね、両方のゲージが満タンになったら、どちらかを選んで連携技を発動。</p>'+pairs.map(([i,j,n,d],k)=>'<div class="tile row">'+portrait(i)+portrait(j)+'<div><b>'+(save.link[k]?'★ ':'')+n+'</b><br>'+names[i]+' × '+names[j]+'<br><small>'+d+'</small></div></div>').join('')
+ list='<p class="copy">二人の射程を重ね、両方のゲージが満タンになったら、どちらかを選んで連携技を発動。</p>'+pairs.map(([i,j,n,d],k)=>'<div class="tile row">'+portrait(i)+portrait(j)+'<div><b>'+(save.link[k]?'★ ':'')+n+'</b><br>'+names[i]+' × '+names[j]+'<br><small>'+skillDescription(d)+'</small></div></div>').join('')
  }else list=tales.map((s,i)=>'<div class="tile"><b>第'+(i+1)+'章　'+worldNames[i]+'</b><p>'+(i*10<=save.progress?s:'未開放')+'</p></div>').join('')
  page('book','星の図鑑',tabs+list)
 }
@@ -147,17 +147,19 @@ function ranks(m='story'){
  page('rank','端末内ランキング','<p class="dim">この端末の上位10件。成績は端末内だけに保存します。</p><div class="wrap">'+Object.keys(modes).filter(k=>k!=='free').map(k=>btn('rank:'+k,modes[k],m===k?'hot':'')).join('')+'</div>'+(records.length?records.map(([pts,l,n,date],i)=>'<div class="tile line"><b>'+(i+1)+'位</b><div>'+levelName(l)+'　'+n+'波<br><small>'+new Date(date).toLocaleDateString('ja-JP')+'</small></div><strong>'+pts.toLocaleString()+' pt</strong></div>').join(''):'<p class="copy">まだ記録がありません。</p>'))
 }
 function settings(){
- sheet(title('設定')+'<p class="dim">ポケットディフェンス専用のセーブです。元のポケットミステリーには影響しません。</p>'+showMode()+btn('audio','効果音　'+(save.sound?'オン':'オフ'),'full')+btn('export','セーブを書き出す','full')+btn('import','セーブを読み込む','full')+'<p class="dim">'+(offline?'オフラインの準備完了':'初回は通信環境で読み込んでください')+'　•　v2.1</p>'+btn('close','戻る','full hot'))
+ sheet(title('設定')+'<p class="dim">ポケットディフェンス専用のセーブです。元のポケットミステリーには影響しません。</p>'+showMode()+btn('audio','効果音　'+(save.sound?'オン':'オフ'),'full')+btn('export','セーブを書き出す','full')+btn('import','セーブを読み込む','full')+'<p class="dim">'+(offline?'オフラインの準備完了':'初回は通信環境で読み込んでください')+'　•　v2.2</p>'+btn('close','戻る','full hot'))
 }
 function help(){
- sheet(title('星の城を守ろう')+'<p>① 仲間を選び、枠のある空きマスをタップします。押したまま指を動かすと射程を確認でき、離すと配置します。金の星が付いた高台は射程が伸びます。</p><p>②「開始」で敵が進みます。仲間が自動で攻撃し、倒すとコインを獲得。敵が城に着くとHPが減り、ボスが着くと敗北です。</p><p>③ 配置した仲間をタップして強化します。Lv.3で火力型か射程型に進化。移動は準備中は無料、戦闘中は15コインです。</p><p>④ 赤い予告円に入った仲間は、着弾前に移動すると妨害を避けられます。</p><p>⑤ ゲージが満タンの仲間は必殺技が使えます。相性の良い二人の射程を重ねると連携技も使えます。</p><p class="dim">★3は拠点無傷、★2は残りHP10以上。勝利で手に入る ✦ は訓練や施設に使えます。</p>'+btn(b?'pause':'close','戻る','full hot'))
+ sheet(title('星の城を守ろう')+'<p>① 仲間を選び、枠のある空きマスをタップします。押したまま指を動かすと射程を確認でき、離すと配置します。金の台座に「高台」とある2マスは射程＋'+HIGH_RANGE+'。配置後は左上の星が目印です。自作の道には高台がありません。</p><p>②「開始」で敵が進みます。仲間が自動で攻撃し、倒すとコインを獲得。敵が城に着くとHPが減り、ボスが着くとHPが8減ります。HPが0になると敗北です。</p><p>③ 配置した仲間をタップして強化します。Lv.3で火力型か射程型に進化。移動は準備中は無料、戦闘中は15コインです。</p><p>④ 赤い予告円に入った仲間は、着弾前に移動すると妨害を避けられます。</p><p>⑤ ゲージが満タンの仲間は必殺技が使えます。相性の良い二人の射程を重ねると連携技も使えます。</p><p class="dim">★3は拠点無傷、★2は残りHP10以上。勝利で手に入る ✦ は訓練や施設に使えます。</p>'+btn(b?'pause':'close','戻る','full hot'))
 }
 
 
 function openBattle(run){
- canvas.setAttribute('aria-label','戦場。枠のあるマスを選んで仲間を配置')
  clearGesture();b=run;save.run=b;finished=false;close();view='battle';screenEl.hidden=true;screenEl.innerHTML=''
  details=false;chosen=b.hero[0]?.i??b.team[0];moving=false;rangeOn=false;effects=[];banner=null;notice=null;accum=0;autoTime=0
+ const map=land(b)
+ const spots=map.sites.filter((n,p)=>highTile(map,p)).map(n=>'上から'+(row(n)+1)+'段目、左から'+(b.mirror?COLS-col(n):col(n)+1)+'列目')
+ canvas.setAttribute('aria-label','戦場。枠のあるマスを選んで仲間を配置。'+(spots.length?'高台は射程＋'+HIGH_RANGE+'。'+spots.join('と'):''))
  image('t'+b.map);hud();paintBattle(b,now,0);persist()
 }
 function start(l,m,force=false){
@@ -176,19 +178,39 @@ function nextEnemies(){
  return '<b>'+(b.state==='prep'?'次の敵':'後続')+'</b>'+(ids.length?list.slice(0,4).map(i=>enemyIcon(i)+'×'+count[i]).join('')+(list.length>4?'ほか':''):'なし')+'<span class="push">'+(b.state==='prep'?routeNames[b.layout]:('残り '+(b.foes.length+ids.length)+' 体'))+'</span>'
 }
 function patch(id,html){if(holding)return;let e=$(id);if(e._last!==html){e.innerHTML=html;e._last=html}}
+function placementPreview(map,u){
+ if((u&&!moving)||(b.mode==='puzzle'&&b.wave>0)||hoverCell<0)return null
+ const pad=map.padByCell[hoverCell]
+ if(!(pad>=0)||b.hero.some(v=>v.pad===pad))return null
+ const [x,y]=map.pads[pad]
+ return {i:chosen,lv:1,branch:0,...u,pad,x,y}
+}
+function highHint(){
+ return '<span class="highHint">★ 高台　射程＋'+HIGH_RANGE+'</span>'
+}
 function hud(){
  if(!b)return
  let prep=b.state==='prep',n=chosen,r=roles[n],u=unitAt(b,n),s=u?power(b,u):null,locked=b.mode==='puzzle'&&b.wave>0
+ const map=land(b),preview=placementPreview(map,u)
+ const high=highTile(map,preview?.pad??(moving?null:u?.pad))
+ const hasHigh=map.kind!==8
  patch('head','<div class="stats"><div><span class="title">✧ '+worldNames[b.w]+'</span><span class="gold">WAVE　'+Math.min(b.wave+(prep?1:0),b.total||Infinity)+' / '+(b.total||'∞')+'</span></div><div><div class="row"><span class="hp">♥</span>'+barEl(b.hp*5,'hpbar')+b.hp+' / 20</div><div>'+cash+b.coins+'</div></div></div>'+btn('speed',save.speed+'×')+'<button data-a="pause" aria-label="一時停止">Ⅱ</button>')
  let team='<div class="team" style="justify-content:'+(b.team.length<6?'space-evenly':'space-between')+'">'+b.team.map(i=>{
  let a=unitAt(b,i)
  return btn('select:'+i,'<span class="portrait" style="--a:'+colors[i]+'">'+portrait(i)+'</span><em>'+(a?'Lv.'+a.lv:cash+roles[i][1])+'</em>',(n===i?'sel ':'')+(a?.gauge>=100?'ready':''))
  }).join('')+'</div>'
  let deck='<div class="preview">'+nextEnemies()+'</div>'+team
- let status=u?'<span class="minor">攻撃 '+s.atk+'　射程 '+s.range+'</span>':'<span class="minor">'+r[0]+'</span>'
+ if(preview)s=power(b,preview)
+ let status=s?'<span class="minor">攻撃 '+s.atk+'　射程 '+s.range+'</span>':'<span class="minor">'+r[0]+'</span>'
  let body='<div class="line"><span class="title">'+names[n]+' '+(u?'Lv.'+u.lv:'')+'</span>'+status+(u?barEl(Math.floor(u.gauge)):'<span>'+cash+r[1]+'</span>')+'</div>'
  let qs=u?linked(b,n):[],q=qs[0],ready=!!q&&q.a.gauge>=100&&q.z.gauge>=100
  let hint=prep&&u&&!rangeOn&&!moving&&!b.wave?'仲間を選んで空きマスをタップ':moving?'移動先のマスを選択':!u?(b.coins<r[1]?'コインが足りません':'空きマスをタップ　｜　'+r[5]):(u.branch?r[6+u.branch]:r[0])+'　'+(q?'連携　'+q.p[2]:'必殺　'+r[5])
+ if(high){
+  hint=highHint()+'　'+(s.range-HIGH_RANGE)+' → '+s.range
+  if(!preview&&!moving)hint+='　'+(q?'連携 '+q.p[2]:'必殺 '+r[5])
+ }else if(hasHigh&&!locked&&!preview&&(moving||(u?prep&&!b.wave&&!rangeOn:b.coins>=r[1]))){
+  hint=(moving?'移動先を選択':u?'仲間を選び空きマスをタップ':'空きマスをタップ　'+r[5])+'　'+highHint()
+ }
  body+='<div class="line"><span class="minor">'+hint+'</span>'+(u?'<small>'+Math.floor(u.gauge)+'%</small>':'')+'</div><div class="row">'
  if(moving)body+=btn('cancel','やめる')
  else if(u){
@@ -277,12 +299,12 @@ function skill(){
  if(!u||u.gauge<100||banner||!b.foes.length)return
  let links=linked(b,chosen).filter(q=>q.a.gauge>=100&&q.z.gauge>=100)
  if(!links.length){unleash(b,chosen,-1,fx);return}
- sheet(title('星の連携')+links.map(({p,k})=>'<div class="tile"><div class="row">'+portrait(p[0],9)+portrait(p[1],9)+'<div><h3>'+p[2]+'</h3><small>'+p[3]+'</small></div></div>'+btn('cast:'+k,'✧　連携を発動　✧','full hot')+'</div>').join('')+btn('cast:-1',roles[chosen][5]+'（単独）','full')+btn('close','戻る','full'))
+ sheet(title('星の連携')+links.map(({p,k})=>'<div class="tile"><div class="row">'+portrait(p[0],9)+portrait(p[1],9)+'<div><h3>'+p[2]+'</h3><small>'+skillDescription(p[3])+'</small></div></div>'+btn('cast:'+k,'✧　連携を発動　✧','full hot')+'</div>').join('')+btn('cast:-1',roles[chosen][5]+'（単独）','full')+btn('close','戻る','full'))
 }
 function pauseMenu(){
  if(!b||finished)return
  persist()
- sheet(title('一時停止',levelName(b.l)+'　'+modes[b.mode])+'<div class="row">'+portrait(chosen,9)+'<p>'+worldNames[b.w]+'<br>'+rules[b.w]+'</p></div><p>得点 '+b.score+'　撃破 '+b.kills+'　最高連続 '+b.best+'</p>'+btn('close','再開','hot full')+btn('auto','次の波を自動開始　'+(b.auto?'オン':'オフ'),'full')+'<div class="tabs">'+btn('sound','効果音 '+(save.sound?'オン':'オフ'))+btn('help','遊び方')+'</div>'+showMode()+btn('restart','最初からやり直す','full')+btn('home','中断してホームへ','full')+btn('backPM','中断して本編へ','full'))
+ sheet(title('一時停止',levelName(b.l)+'　'+modes[b.mode])+'<div class="row">'+portrait(chosen,9)+'<p>'+worldNames[b.w]+'<br>'+(b.custom&&b.w===0?'手づくりの道に高台はありません':rules[b.w])+'</p></div><p>得点 '+b.score+'　撃破 '+b.kills+'　最高連続 '+b.best+'</p>'+btn('close','再開','hot full')+btn('auto','次の波を自動開始　'+(b.auto?'オン':'オフ'),'full')+'<div class="tabs">'+btn('sound','効果音 '+(save.sound?'オン':'オフ'))+btn('help','遊び方')+'</div>'+showMode()+btn('restart','最初からやり直す','full')+btn('home','中断してホームへ','full')+btn('backPM','中断して本編へ','full'))
 }
 function finish(){
  if(finished)return;finished=true;save.run=null;let s=b.win?(b.hits===0?3:b.hp>=10?2:1):0,reward=0,join=''
@@ -368,7 +390,7 @@ document.addEventListener('click',e=>{
  case 'cancel':moving=false;hud();break
  case 'up':improve(0);break
  case 'branch':improve(i);break
- case 'info':{let r=roles[chosen];sheet(title(names[chosen])+portrait(chosen,10)+'<p>'+r[0]+'　攻撃 '+r[2]+'　射程 '+r[4]+'<br>「'+r[5]+'」'+r[6]+'</p>'+btn('close','戻る','full'))}break
+ case 'info':{let r=roles[chosen],u=unitAt(b,chosen),s=u?power(b,u):null;sheet(title(names[chosen])+portrait(chosen,10)+'<p>'+r[0]+'　攻撃 '+(s?s.atk:r[2])+'　射程 '+(s?s.range:r[4])+(u&&highTile(land(b),u.pad)?'　'+highHint():'')+'<br>「'+r[5]+'」'+skillDescription(r[6])+'</p>'+btn('close','戻る','full'))}break
  case 'skill':skill();break
  case 'cast':close();unleash(b,chosen,i,fx);hud();break
  }
