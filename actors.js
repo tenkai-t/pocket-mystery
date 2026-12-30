@@ -497,17 +497,12 @@ const Cast=(()=>{
    if(dy<0)blit(0,cut,W,-dy,0,dy);
    blit(0,cut,W,H-cut)
   }else blit(0,0,W,H,dx,dy);
-  if(r===5||(r===0||r===1)&&id===17){
+  if(id===17&&(r===0||r===1||r===5)){
    // Redrawn sprites (all but Belle) carry their own eyes; the procedural
-   // eye overlay only remains for Belle and the not-yet-redrawn special pose.
+   // eye overlay only remains for Belle.
    g.save();g.translate(dx,dy);gaze(g,id,r,idle&&f===5);g.restore()
   }
-  if(r===3&&id===12){
-   // A small smile beneath Shion's closed eyes.
-   g.fillStyle='#ffe3d2';g.fillRect(52,50+dy,9,8);
-   g.fillStyle='#bd6465';g.fillRect(54,54+dy,4,1);g.fillRect(58,53+dy,2,1)
-  }
-  if(r===5)ability(g,id,f,dy);
+  if(r===5&&id===17)ability(g,id,f,dy);
   if(walk||idle||r===4)follow(g,id,r,f,walk,dx,dy);
   if(walk)gait(g,id,r,f,dx,dy);
   outfit(g,c,e,id,r,dx,dy);
