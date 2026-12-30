@@ -12,7 +12,7 @@ const Cast=(()=>{
  };
  const ids=['witch','ribbon','maid','neko','miko','kohaku','astra','rake','puppet','onsen','kiyomebi','shiratuki',...Object.keys(guests)];
  const W=112,H=104,BASE=100,cache=new Map(),atlas=new Image();
- atlas.src=new URL('cast.png',document.currentScript.src).href;
+ atlas.src=window.CAST_DATA||new URL('cast.png',document.currentScript.src).href;
  const idle=[640,260,390,220,390,95,270,380],walk=Array(8).fill(85);
  const times={idle,walk,idle_side:idle,walk_side:walk,idle_up:idle,walk_up:walk,
   joy:[110,90,120,190,150,120,120,180],sleep:[560,500,650,550,550,700],
@@ -497,7 +497,9 @@ const Cast=(()=>{
    if(dy<0)blit(0,cut,W,-dy,0,dy);
    blit(0,cut,W,H-cut)
   }else blit(0,0,W,H,dx,dy);
-  if(r===0||r===1||r===5){
+  if(r===5||(r===0||r===1)&&id===17){
+   // Redrawn sprites (all but Belle) carry their own eyes; the procedural
+   // eye overlay only remains for Belle and the not-yet-redrawn special pose.
    g.save();g.translate(dx,dy);gaze(g,id,r,idle&&f===5);g.restore()
   }
   if(r===3&&id===12){
