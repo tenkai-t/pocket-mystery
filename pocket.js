@@ -650,6 +650,69 @@ window.Pocket=(()=>{
    return [...xml.querySelectorAll('item')].slice(0,10).map(n=>({cat:'主要',title:n.querySelector('title')?.textContent||'',link:n.querySelector('link')?.textContent||'',at:n.querySelector('pubDate')?.textContent||''})).filter(it=>it.title);
   }catch(e){return[]}
  }
+ const tvRoom={on:false,items:[],idx:0,since:0,loading:false};
+ const nowMs=()=>typeof performance!=='undefined'?performance.now():Date.now();
+ const TV_CAT_COLORS={'主要':'#d8505e','社会':'#3f7fbf','経済':'#2e9e6b','スポーツ':'#e08a2e','科学':'#7a5fd0','暮らし':'#d06ba8'};
+ async function loadNews(){
+  const now=Date.now();
+  if(newsMem&&now-newsMem.at<600000)return newsMem.items;
+  try{const c=JSON.parse(localStorage.getItem('pm_news_cache')||'null');if(c&&now-c.at<600000){newsMem=c;return c.items}}catch(e){}
+  const fresh=await fetchNews();
+  if(fresh.length){newsMem={at:now,items:fresh};try{localStorage.setItem('pm_news_cache',JSON.stringify(newsMem))}catch(e){}return fresh}
+  try{const c=JSON.parse(localStorage.getItem('pm_news_cache')||'null');if(c?.items?.length)return c.items}catch(e){}
+  return [];
+ }
+ function toggleTvRoom(){
+  tvRoom.on=!tvRoom.on;
+  if(!tvRoom.on)return;
+  tvRoom.since=nowMs();
+  if(!tvRoom.items.length&&!tvRoom.loading){
+   tvRoom.loading=true;
+   loadNews().then(items=>{tvRoom.items=items;tvRoom.idx=0;tvRoom.since=nowMs()}).finally(()=>tvRoom.loading=false);
+  }
+ }
+ function drawTvRoom(){
+  if(!tvRoom.on||floor||mode!=='room')return;
+  const g=roomCv.getContext('2d');
+  g.save();g.setTransform(roomCv.width/384,0,0,roomCv.width/384,0,0);g.imageSmoothingEnabled=false;
+  const t=nowMs();
+  if(tvRoom.items.length&&t-tvRoom.since>6000){tvRoom.idx=(tvRoom.idx+1)%tvRoom.items.length;tvRoom.since=t}
+  const it=tvRoom.items[tvRoom.idx];
+  const color=it?TV_CAT_COLORS[it.cat]||'#d8505e':'#5a6b8a';
+  // Glow on the TV furniture itself.
+  const tv=room.items.find(i=>i.t==='tv');
+  if(tv){
+   const v=itemDims(tv),p=fp(tv);
+   const x0=tv.x*GU+(p.w*GU-v.w)/2,y1=FY0+(tv.y+p.h)*GU,y0=y1-v.h;
+   const sx=x0+5,sy=y0+5,sw=v.w-10,sh=v.h-16;
+   g.fillStyle='#10182e';g.fillRect(sx,sy,sw,sh);
+   g.fillStyle=color;g.fillRect(sx,sy,sw,7);
+   g.fillStyle='rgba(255,255,255,.92)';
+   const lines=it?Math.min(3,Math.ceil(it.title.length/9)):1;
+   for(let j=0;j<lines;j++)g.fillRect(sx+3,sy+11+j*6,sw-6-((j*13)%17),3);
+   g.fillStyle='rgba(160,210,255,.35)';g.fillRect(sx,sy,sw,3);
+  }
+  // Readable headline bar at the bottom of the room screen.
+  g.fillStyle='rgba(16,20,40,.92)';g.fillRect(0,336-36,384,36);
+  g.fillStyle=color;g.fillRect(0,336-36,384,3);
+  g.fillStyle=color;
+  const badge=it?it.cat:'ニュース';
+  g.font='bold 12px sans-serif';g.textAlign='left';g.textBaseline='middle';
+  const bw=g.measureText(badge).width+16;
+  g.fillRect(8,336-28,bw,20);
+  g.fillStyle='#fff';g.fillText(badge,16,336-17);
+  const title=it?it.title:(tvRoom.loading?'ニュースを読み込んでいます…':'ニュースを取得できませんでした');
+  g.font='bold 14px sans-serif';
+  const tx=8+bw+10,avail=384-tx-10,tw=g.measureText(title).width;
+  g.save();g.beginPath();g.rect(tx,336-36,avail,36);g.clip();
+  if(tw<=avail)g.fillText(title,tx,336-17);
+  else{
+   const span=tw+60,off=((t-tvRoom.since)/28)%span;
+   g.fillText(title,tx-off,336-17);g.fillText(title,tx-off+span,336-17);
+  }
+  g.restore();
+  g.restore();
+ }
  function tvNews(){
   view('テレビ');
   const screen=put(null,'pm-tv');
@@ -720,7 +783,7 @@ window.Pocket=(()=>{
   let info=el('div',null,'lab');info.id='pmInfo';roomCv.after(info);
   let a=btn('家具を選ぶ',catalogue,$('memBtn').parentNode);a.id='annex';a.hidden=true;
   pages.push(['限定家具',catalogue],['仲間',()=>wardrobe()],['星の菜園',garden]);
-  let draw=roomDraw;roomDraw=()=>floor?annexDraw():draw();
+  let draw=roomDraw;roomDraw=()=>{if(floor)annexDraw();else{draw();drawTvRoom()}};
   for(let type of ['pointerdown','pointerup','pointermove','pointercancel'])roomCv.addEventListener(type,e=>{
    if(!floor)return;e.stopImmediatePropagation();let r=roomCv.getBoundingClientRect(),x=(e.clientX-r.left)*384/r.width,y=(e.clientY-r.top)*336/r.height;
    if(type==='pointerdown'){if(floor===2)return garden();let a=Object.entries(book.decor).reverse().find(([i,[u,v]])=>Math.abs(x-u)<32&&y<=v+6&&y>=v-78);if(!a)return;activePiece=+a[0];touchAt=performance.now();dragPiece=[x-a[1][0],y-a[1][1],x,y];if(roomCv.hasPointerCapture(e.pointerId)||e.isTrusted)roomCv.setPointerCapture(e.pointerId)}
@@ -731,7 +794,8 @@ window.Pocket=(()=>{
   roomCv.addEventListener('pointerdown',e=>{
    if(floor||mode!=='room'||!$('editUI').hidden)return;
    const[lx,ly]=evPos(e),it=hit(lx,ly);
-   if(it&&it.t==='tv'){e.stopImmediatePropagation();e.preventDefault();sfx('pick');tvNews()}
+   if(tvRoom.on&&ly>=300){e.stopImmediatePropagation();e.preventDefault();sfx('pick');tvNews();return}
+   if(it&&it.t==='tv'){e.stopImmediatePropagation();e.preventDefault();sfx('pick');toggleTvRoom()}
   },true);
   api.floor=changeFloor;api.dress=wardrobe;api.garden=garden;api.catalogue=catalogue;
  });

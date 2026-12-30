@@ -163,7 +163,7 @@ const Cast=(()=>{
   blit(0,cut,38,10,0,dy);
   for(const far of [true,false])for(const fore of [false,true]){
    const p=(f+(fore===far?0:4))%8;
-   const x=fore?53:38,w=fore?14:12,h=10-dy-[0,2,4,2,0,0,0,0][p]-(far?1:0);
+   const x=fore?58:42,w=fore?14:12,h=10-dy-[0,2,4,2,0,0,0,0][p]-(far?1:0);
    const shift=[-4,-2,0,3,4,2,0,-2][p]+(far?2:-1);
    for(let j=0;j<h;j++){
     const sy=cut+Math.floor(j*10/h);
@@ -174,11 +174,7 @@ const Cast=(()=>{
  function gait(g,i,r,f,dx,dy){
   if(i===5||i===6)return;
   const s=[1,.68,0,-.68,-1,-.68,0,.68][f];
-  if(r===1){
-   if(i===15)pivot(g,[51,76,61,76,61,87,51,87],56,76,-.2*s);
-   if(i===16)pivot(g,[49,84,71,83,78,92,64,93,51,91],60,84,.045*s);
-   return
-  }
+  if(r===1)return;
   // Alternate shoulder swing with the opposite supporting leg. Do not
   // break a two-handed grip, the skirt edge or a staff that meets the floor.
   if([1,2,5,6,9,10,14,17].includes(i))return;
@@ -211,7 +207,23 @@ const Cast=(()=>{
  }
  // Split below the hem. Each shoe has a contact, lift and passing phase.
  function stride(blit,i,r,f,dx,dy){
-  if(i>=12&&r===1)return profileStep(blit,i,f,dy);
+  if(r===1){
+   // Side walk for the redrawn sprites: bob the body and step only the
+   // shoe band, so skirts, tails and staffs never tear.
+   const cut=93,x0=48,x1=70,dy2=dy;
+   blit(0,0,W,cut,0,dy2);
+   blit(0,cut,x0,H-cut,0,dy2);
+   blit(x1,cut,W-x1,H-cut,0,dy2);
+   for(let k=0;k<2;k++){
+    const phase=(f+4*k)%8;
+    const shift=[-3,-2,0,2,3,2,0,-2][phase],lift=[0,2,3,2,0,0,0,0][phase];
+    for(let y=cut;y<BASE;y++){
+     const t=(y-cut+1)/(BASE-cut);
+     blit(x0,y,x1-x0,1,Math.round(shift*t),dy2-lift)
+    }
+   }
+   return
+  }
   const hip=hips[i],cut=BASE-hip[3],mid=hip[r];
   let left=0,right=W;
   if(i===0){if(r===0)left=46;else right=r===1?70:66}
@@ -402,7 +414,7 @@ const Cast=(()=>{
    }
   }else if(r===1){
    if(i===5)move([10,48,42,56,44,74,38,88,37,93,13,93],39,81,.115);
-   if(i===15)move([32,71,53,69,51,79,41,86,31,84],51,75,.15);
+
    if(i===3)move([17,60,37,68,34,78,48,84,44,92,16,92],42,86,.115);
    if(i===0)move([25,63,42,67,50,72,39,82,21,82],43,68,.09)
   }else if(i===5)move([44,79,56,72,66,78,62,101,50,101],56,78,.113)
