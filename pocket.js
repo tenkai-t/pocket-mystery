@@ -686,10 +686,18 @@ window.Pocket=(()=>{
    const x0=tv.x*GU+(p.w*GU-v.w)/2,y1=FY0+(tv.y+p.h)*GU,y0=y1-v.h;
    const sx=x0+5,sy=y0+5,sw=v.w-10,sh=v.h-16;
    g.fillStyle='#10182e';g.fillRect(sx,sy,sw,sh);
-   g.fillStyle=color;g.fillRect(sx,sy,sw,7);
-   g.fillStyle='rgba(255,255,255,.92)';
-   const lines=it?Math.min(3,Math.ceil(it.title.length/9)):1;
-   for(let j=0;j<lines;j++)g.fillRect(sx+3,sy+11+j*6,sw-6-((j*13)%17),3);
+   g.fillStyle=color;g.fillRect(sx,sy,sw,8);
+   g.fillStyle='#fff';g.font='bold 7px sans-serif';g.textAlign='left';g.textBaseline='middle';
+   g.fillText(it?it.cat:'ニュース',sx+3,sy+4.5);
+   // The headline itself scrolls across the TV screen.
+   const tvTitle=it?it.title:(tvRoom.loading?'ニュースを読み込んでいます…':'ニュースを取得できませんでした');
+   g.font='bold 11px sans-serif';
+   const ttw=g.measureText(tvTitle).width,tspan=ttw+sw;
+   const toff=((t-tvRoom.since)/22)%tspan;
+   g.save();g.beginPath();g.rect(sx,sy+8,sw,sh-8);g.clip();
+   g.fillStyle='rgba(255,255,255,.95)';
+   g.fillText(tvTitle,sx+sw-toff,sy+8+(sh-8)/2+0.5);
+   g.restore();
    g.fillStyle='rgba(160,210,255,.35)';g.fillRect(sx,sy,sw,3);
   }
   // Readable headline bar at the bottom of the room screen.
