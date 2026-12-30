@@ -13,6 +13,8 @@ const Cast=(()=>{
  const ids=['witch','ribbon','maid','neko','miko','kohaku','astra','rake','puppet','onsen','kiyomebi','shiratuki',...Object.keys(guests)];
  const W=112,H=104,BASE=100,cache=new Map(),atlas=new Image();
  atlas.src=window.CAST_DATA||new URL('cast.png',document.currentScript.src).href;
+ const walkAtlas=new Image(),walkKeys=window.WALK_KEYS||[];
+ if(window.WALK_DATA)walkAtlas.src=window.WALK_DATA;
  const idle=[640,260,390,220,390,95,270,380],walk=Array(8).fill(85);
  const times={idle,walk,idle_side:idle,walk_side:walk,idle_up:idle,walk_up:walk,
   joy:[110,90,120,190,150,120,120,180],sleep:[560,500,650,550,550,700],
@@ -496,12 +498,18 @@ const Cast=(()=>{
   const tile=canvas(W,126),g=tile.getContext('2d');
   g.imageSmoothingEnabled=false;g.translate(0,22);
   const blit=(x,y,w,h,u=0,v=0)=>g.drawImage(atlas,(r===7?6:id)*W+x,(r===8?7:Math.min(6,r))*H+y,w,h,x+u,y+v,w,h);
-  if(bird&&(r<3||r===5)){
-   g.save();g.translate(dx,dy);
-   phoenix(g,r,f,walk||r===5);g.restore();
+  const walkRow=walk?walkKeys.indexOf(c+':'+(r===0?'front':r===1?'side':'back')):-1;
+  if(walkRow>=0&&walkAtlas.naturalWidth){
+   // Hand-drawn 4-frame walk cycle.
+   g.drawImage(walkAtlas,(f%4)*W,walkRow*H,W,H,0,dy,W,H);
+  }else if(walk){
+   // Until a character's walk frames are drawn, bob the whole sprite
+   // instead of cutting it apart.
+   blit(0,0,W,H,dx,dy);
+  }else if(bird&&(r<3||r===5)){
+   blit(0,0,W,H,dx,dy);
    if(f===2||f===3||f===6)spark(g,r===1?39:68,26+dy,f===3?'#f45f39':'#ffb653',f===3?2:1)
-  }else if(walk&&id===5&&r===1)trot(g,blit,f,dy);
-  else if(walk)stride(blit,id,r,f,dx,dy);
+  }
   else if(r===4)rest(blit,id,dy);
   else if(idle){
    const cut=74;
@@ -511,8 +519,7 @@ const Cast=(()=>{
   }else blit(0,0,W,H,dx,dy);
 
 
-  if(walk||idle||r===4)follow(g,id,r,f,walk,dx,dy);
-  if(walk)gait(g,id,r,f,dx,dy);
+  // Pivot deformations cut the sprite, so they are no longer used.
   outfit(g,c,e,id,r,dx,dy);
   accent(g,id,r,f,dy);
   const ctx=result.cv.getContext('2d');ctx.imageSmoothingEnabled=false;
