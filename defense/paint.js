@@ -87,9 +87,16 @@ function fx(kind,x,y,c,v,a,z){
 }
 function unitDraw(u,t,b,x){
  let {i,y}=u,sel=chosen===i,glowC=colors[i],fl=(u.side<0)!==b.mirror
+ const map=land(b),high=highTile(map,u.pad)
+ const travelling=u.move>0&&u.from&&b.state==='fight'
+ if(high)y-=HighGround.lift
  let f=u.side?1:0,dx=0,dy=0,rot=0,s=i===2||i===3?68:71
- if(u.move>0&&u.from&&b.state==='fight'){
- const p=1-u.move/.46;x=(b.mirror?560-u.from[0]:u.from[0])*(1-p)+x*p;y=u.from[1]*(1-p)+y*p;f=3+Math.floor(p*10)%4;dy=-Math.abs(Math.sin(p*12))*4
+ if(travelling){
+  const p=1-u.move/.46,from=map.padByCell[cellAt(...u.from)]
+  const fromY=u.from[1]-(highTile(map,from)?HighGround.lift:0)
+  x=(b.mirror?560-u.from[0]:u.from[0])*(1-p)+x*p
+  y=fromY*(1-p)+y*p;f=3+Math.floor(p*10)%4
+  dy=reduced||save.show===2?0:high?-10*Math.sin(p*Math.PI):-Math.abs(Math.sin(p*12))*4
  }else if(u.skill>0)f=7+clamp(Math.floor((1.1-u.skill)*5.45),0,5)
  else if(b.win)f=13+Math.floor(t*7)%6
  else if(b.defeat)f=19
@@ -102,6 +109,7 @@ function unitDraw(u,t,b,x){
  y+=23
  oval(x,y,28,9,'#100c255c');oval(x,y-1,24,6,'#15091b57')
  if(sel||u.gauge>=100)ring(x,y-2,31,sel?'#ffe784':glowC,t*1.9)
+ if(high&&!travelling)dy+=HighGround.landing(u,x,y,t,b.map)
  if(u.branch){glow(x,y-39,58,u.branch===1?'#ff815f74':'#8af6f684');for(let j=0;j<6;j++)spark(x+Math.sin(j*11+t)*32,y-(j*11+t*19)%74,3,u.branch===1?'#ffd87f':'#d6fcff')}
  if(u.branch)accessory({...u,cast:0,skill:0},x+dx,y+dy,fl?-1:1,t)
  actor(i,f,x+dx,y+dy+3,s,fl&&f!==0,rot)
@@ -198,29 +206,6 @@ function cinematic(t,p){
  line([[274,y+44],[502,y+44]],gold,1.5);spark(388,y+44,8,gold)
  g.restore()
 }
-// The coloured pedestal stays on the cell even after its unit moves or attacks.
-function highPlatform(x,y,t,occupied,focus){
- g.save();g.translate(x,y)
- const shine=!reduced&&!occupied?Math.sin(t*3):0
- const edge=focus?'#fffef2':'#ffdf74'
- if(!occupied)glow(0,0,49+shine*3,'#ffde6aae')
- box(-33,-30,66,64,'#a1511e',8,'#4b281e',3)
- box(-33,-33,66,62,'#ffbf39',8,'#572e23',2.5)
- box(-30,-30,60,56,occupied?'#67421fbf':'#2c2353',6,edge,3)
- for(let a of [-1,1]){
-  line([[a*26,29],[a*16,29]],'#ffdc70',2)
-  if(!occupied)spark(a*20,-10+shine*1.6,4+shine,'#fff6b3')
- }
- if(occupied){
-  // Keep the badge clear of both the portrait and the level stars at the feet.
-  box(-33,-33,23,23,'#322052',6,'#ffda69',2)
-  star(-21.5,-21,9.5,'#ffcb36','#fffaad',1.3)
- }else{
-  star(0,-12,14+shine,'#ffca34','#fff4a8',2)
-  tx('高台',0,13,19,'#fff5bb','center',JP,900)
- }
- g.restore()
-}
 function siteFrame(x,y,active,focus,dim=false){
  const edge=focus?'#ffe182':active?'#fffbd2c4':'#fffde480'
  const inner=focus?'#fff6a250':active?'#e1ffc72b':'#ffffee0a'
@@ -228,7 +213,7 @@ function siteFrame(x,y,active,focus,dim=false){
  if(dim)g.globalAlpha=.60
  box(x-33.5,y-33.5,67,67,inner,3,focus?'#55331b':active?'#214336b8':'#112f4085',focus?4:2.5)
  box(x-32.5,y-32.5,65,65,null,3,edge,focus?3:1.25)
- if(active||focus){
+ if(view==='editor'&&(active||focus)){
   for(let a of [-1,1])for(let k of [-1,1]){
    line([[x+a*23,y+k*32],[x+a*32,y+k*32],[x+a*32,y+k*23]],focus?'#fff4b7':'#fffddba1',focus?4:2)
   }
@@ -258,14 +243,18 @@ function drawSites(map,t,X,u){
  const locked=b.mode==='puzzle'&&b.wave>0
  const placing=(!u||moving)&&!locked
  const showPads=!locked&&(placing||b.state==='prep')
+ const choosing=showHighChoices(u,locked)
  const preview=placementPreview(map,u)
  for(let [p,[x,y]] of map.pads.entries()){
   const high=highTile(map,p)
   if(!showPads&&!high)continue
   const taken=b.hero.some(q=>q.pad===p)
   const focus=preview?.pad===p
-  if(high)highPlatform(X(x),y,t,taken||focus,focus)
-  else if(!taken)siteFrame(X(x),y,placing,focus)
+  if(high){
+   if(showPads&&!taken)siteFrame(X(x),y,false,false)
+   HighGround.draw(map,p,b.map,X(x),y,b.mirror)
+   if(choosing&&!taken)HighGround.corners(X(x),y,t,focus)
+  }else if(!taken)siteFrame(X(x),y,placing,focus)
  }
  if(!preview)return
  let x=X(preview.x),y=preview.y,r=power(b,preview).range
@@ -274,7 +263,7 @@ function drawSites(map,t,X,u){
  for(let q of b.hero)if(q!==u&&pairs.some(a=>a[0]===q.i&&a[1]===chosen||a[0]===chosen&&a[1]===q.i)&&dist(preview,q)<=r+power(b,q).range){
   g.setLineDash([6,4]);line([[x,y],[X(q.x),q.y]],'#fff49e',3);g.setLineDash([])
  }
- g.save();g.globalAlpha=.72;actor(chosen,0,x,y+26,71);g.restore()
+ g.save();g.globalAlpha=.72;actor(chosen,0,x,y+26-(highTile(map,preview.pad)?HighGround.lift:0),71);g.restore()
 }
 
 function paintBattle(b,t,dt){

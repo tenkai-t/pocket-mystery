@@ -70,6 +70,63 @@ const assert=require('node:assert/strict')
   console.log('PASS custom course, restricted cells, undo, reload, exact taps, dragging, placement, move and combat')
   await page.setViewportSize({width:390,height:820})
   await page.evaluate(async()=>{await Promise.all(maps.map(i=>image('t'+i).decode()))})
+  // Sample the placement cues in a single frame so timings are deterministic.
+  const cues=await page.evaluate(()=>{
+   const original={...HighGround},themes=new Set(),lit=[],stages=[]
+   const show=save.show
+   const sample=()=>{
+    lit.length=0
+    paintBattle(b,now,0)
+    stages.push(lit.slice())
+   }
+   HighGround.corners=(x,y,t,focus)=>{lit.push([x,y,focus]);original.corners(x,y,t,focus)}
+   try{
+    const tile=document.createElement('canvas')
+    tile.width=tile.height=TILE
+    for(let w=0;w<12;w++){
+     openBattle(beginRun(w*10,'free',fresh()))
+     g=tile.getContext('2d')
+     g.clearRect(0,0,TILE,TILE)
+     HighGround.draw(land(b),5,b.map,TILE/2,TILE/2,false)
+     if(!g.getImageData(35,35,1,1).data[3])throw Error('empty ledge '+w)
+     themes.add(tile.toDataURL())
+    }
+    openBattle(beginRun(1,'story',fresh()))
+    const pads=[3,5].map(p=>{const [x,y]=land(b).pads[p];return [560-x,y,false]})
+    sample()
+    select(2);sample()
+    hoverCell=land(b).sites[5];sample();clearGesture()
+    place(5);sample()
+    const u=unitAt(b,2),before=JSON.stringify(b)
+    const offset=t=>HighGround.landing(u,0,0,now+t,b.map)
+    const hop=offset(0)<0&&offset(.82)===0&&before===JSON.stringify(b)
+    select(1);sample()
+    select(2);sample()
+    moving=true;sample()
+    place(1);sample()
+    const settled=u.move===0&&power(b,u).range===roles[2][4]
+    u.move=.46 // interrupted save from v2.2
+    wave()
+    const ready=u.move===0
+    moving=true;sample()
+    place(3);sample()
+    const travel=u.move>0
+    u.move=0
+    const landed=Math.abs(offset(0))<1e-6&&offset(.06)<0&&offset(.82)===0
+    save.show=2
+    moving=true;place(5)
+    const simple=offset(0)===0&&offset(.06)===0
+    openBattle(beginRun(0,'puzzle',fresh()))
+    deploy(b,0,0);wave();select(1);sample()
+    openBattle(beginRun(0,'free',fresh(),save.plan));select(0);sample()
+    return {count:themes.size,stages,pads,hop,settled,ready,travel,landed,simple}
+   }finally{Object.assign(HighGround,original);save.show=show}
+  })
+  const [a,z]=cues.pads
+  assert.equal(cues.count,12)
+  assert.deepEqual(cues.stages,[[],[a,z],[a,[z[0],z[1],true]],[],[a],[],[a],[],[a,z],[],[],[]])
+  for(const key of ['hop','settled','ready','travel','landed','simple'])assert.ok(cues[key],key)
+  console.log('PASS 12 ledges, selection-only corners, landing, low motion and mid-wave travel')
   for(let j=0;j<8;j++){
    await page.evaluate(j=>{openBattle(beginRun(j*10,'free',save))},j)
    await snapshot('layout'+j)
@@ -88,11 +145,16 @@ const assert=require('node:assert/strict')
   assert.ok(await page.evaluate(()=>power(b,b.hero[0]).range===roles[0][4]+24))
   await page.evaluate(()=>openBattle(beginRun(0,'story',save)))
   await snapshot('gridStory')
+  assert.doesNotMatch(await page.locator('#dock').innerText(),/四隅/)
   await tap('select:3')
+  assert.match(await page.locator('#dock').innerText(),/四隅が光る高台は射程＋24/)
   const high=await point(5,2)
   await page.mouse.move(high.x,high.y);await page.mouse.down()
   await page.waitForFunction(()=>document.querySelector('#dock').innerText.includes('164 → 188'))
   await page.mouse.up()
+  await tap('move')
+  await tap('cancel')
+  assert.match(await page.locator('#dock').innerText(),/高台効果.*射程＋24.*164 → 188/)
   await tap('move')
   const preview=await point(4,6)
   await page.mouse.move(preview.x,preview.y);await page.mouse.down()

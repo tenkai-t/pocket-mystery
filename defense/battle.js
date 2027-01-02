@@ -35,6 +35,8 @@ function wavePlan(b,n){
 }
 function startWave(b){
  if(b.state!=='prep'||!b.hero.length)return false
+ // Older saves could retain a pending travel animation after a preparation move.
+ for(let u of b.hero)u.move=0
  b.state='fight';b.queue=predict(b);b.wave++;b.goal=b.queue.length;b.timer=0;b.live=0;return true
 }
 function unitAt(b,i){return b.hero.find(u=>u.i===i)}
@@ -44,7 +46,8 @@ function deploy(b,i,p){
  if(b.coins<cost||(b.mode==='puzzle'&&b.wave>0))return false
  b.coins-=cost
  if(!u){u={i,lv:1,cd:0,pay:cost,gauge:28,side:0,cast:0,move:0,skill:0,branch:0};b.hero.push(u)}
- else {u.from=[u.x,u.y];u.move=.46}
+ // Only an in-wave move has travel time. A preparation move has already landed.
+ else if(b.state==='fight'){u.from=[u.x,u.y];u.move=.46}
  u.pad=p;[u.x,u.y]=land(b).pads[p];return true
 }
 const price=u=>u.lv===1?70:120
