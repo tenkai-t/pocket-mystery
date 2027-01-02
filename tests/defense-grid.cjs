@@ -1,8 +1,10 @@
 // Start python3 -m http.server 8135 at the project root, then run with Playwright.
-const {chromium}=require('playwright')
+const {chromium,webkit}=require('playwright')
 const assert=require('node:assert/strict')
 ;(async()=>{
- const browser=await chromium.launch({executablePath:process.env.PM_CHROME||undefined})
+ const browser=process.env.PM_BROWSER==='webkit'
+  ?await webkit.launch({executablePath:webkit.executablePath()})
+  :await chromium.launch({executablePath:process.env.PM_CHROME||undefined})
  try{
   const page=await browser.newPage({viewport:{width:390,height:820},isMobile:true,hasTouch:true})
   const errors=[]
@@ -127,6 +129,47 @@ const assert=require('node:assert/strict')
   assert.deepEqual(cues.stages,[[],[a,z],[a,[z[0],z[1],true]],[],[a],[],[a],[],[a,z],[],[],[]])
   for(const key of ['hop','settled','ready','travel','landed','simple'])assert.ok(cues[key],key)
   console.log('PASS 12 ledges, selection-only corners, landing, low motion and mid-wave travel')
+  await page.setViewportSize({width:320,height:568})
+  const checks=await page.evaluate(()=>{
+   const wrap=[],label=()=>document.querySelector('.hintLine')
+   openBattle(beginRun(0,'free',fresh()))
+   for(let i=0;i<roles.length;i++){
+    b.team=[i];b.hero=[];b.coins=600
+    deploy(b,i,5);Object.assign(b.hero[0],{lv:3,branch:2,gauge:100})
+    select(i)
+    const el=label()
+    if(el.offsetHeight>parseFloat(getComputedStyle(el).lineHeight)+1||el.scrollWidth>el.clientWidth+1)wrap.push(i)
+   }
+   const size=parseFloat(getComputedStyle(label().querySelector('.highHint')).fontSize)
+   openBattle(beginRun(0,'story',fresh()))
+   select(2);place(5);select(3)
+   const preview=p=>{hover(land(b).sites[p]);hud();return label().innerText}
+   const low=preview(3),available=showHighChoices(null,false)
+   const before=JSON.stringify(b)
+   place(3)
+   const rejected=JSON.stringify(b)===before
+   select(2);moving=true
+   const across=preview(3),down=preview(4)
+   b.focus=1;const buffed=preview(4)
+   wave();b.coins=14;moving=true
+   const need=preview(3)
+   b.coins=15;const enough=preview(3)
+   place(3)
+   return {wrap,size,low,available,rejected,across,down,buffed,need,enough,paid:b.coins,pad:unitAt(b,2).pad}
+  })
+  assert.deepEqual(checks.wrap,[])
+  assert.ok(checks.size>=11)
+  assert.match(checks.low,/164 → 188.*あと5コイン/)
+  assert.equal(checks.available,false)
+  assert.ok(checks.rejected)
+  assert.match(checks.across,/177のまま/)
+  assert.match(checks.down,/射程−24.*177 → 153/)
+  assert.match(checks.buffed,/247 → 223/)
+  assert.match(checks.need,/あと1コイン/)
+  assert.doesNotMatch(checks.enough,/あと/)
+  assert.deepEqual([checks.paid,checks.pad],[0,3])
+  await page.setViewportSize({width:390,height:820})
+  console.log('PASS small screens, high-to-high moves, range buffs and coin shortfalls')
   for(let j=0;j<8;j++){
    await page.evaluate(j=>{openBattle(beginRun(j*10,'free',save))},j)
    await snapshot('layout'+j)
@@ -156,8 +199,12 @@ const assert=require('node:assert/strict')
   await tap('cancel')
   assert.match(await page.locator('#dock').innerText(),/高台効果.*射程＋24.*164 → 188/)
   await tap('move')
+  const other=await point(5,4)
+  await page.mouse.move(other.x,other.y)
+  await page.waitForFunction(()=>document.querySelector('#dock').innerText.includes('188のまま'))
   const preview=await point(4,6)
   await page.mouse.move(preview.x,preview.y);await page.mouse.down()
+  await page.waitForFunction(()=>document.querySelector('#dock').innerText.includes('188 → 164'))
   await snapshot('gridTarget')
   await page.mouse.up()
   assert.equal(await page.locator('.highHint').count(),0)

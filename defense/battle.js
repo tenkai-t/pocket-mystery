@@ -40,9 +40,12 @@ function startWave(b){
  b.state='fight';b.queue=predict(b);b.wave++;b.goal=b.queue.length;b.timer=0;b.live=0;return true
 }
 function unitAt(b,i){return b.hero.find(u=>u.i===i)}
+function deployCost(b,i){
+ return unitAt(b,i)?(b.state==='prep'?0:15):roles[i][1]
+}
 function deploy(b,i,p){
  if(!['prep','fight'].includes(b.state)||!b.team.includes(i)||!Number.isInteger(p)||!land(b).pads[p]||b.hero.some(u=>u.pad===p))return false
- let u=unitAt(b,i),cost=u?(b.state==='prep'?0:15):roles[i][1]
+ let u=unitAt(b,i),cost=deployCost(b,i)
  if(b.coins<cost||(b.mode==='puzzle'&&b.wave>0))return false
  b.coins-=cost
  if(!u){u={i,lv:1,cd:0,pay:cost,gauge:28,side:0,cast:0,move:0,skill:0,branch:0};b.hero.push(u)}

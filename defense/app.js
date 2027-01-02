@@ -147,10 +147,10 @@ function ranks(m='story'){
  page('rank','端末内ランキング','<p class="dim">この端末の上位10件。成績は端末内だけに保存します。</p><div class="wrap">'+Object.keys(modes).filter(k=>k!=='free').map(k=>btn('rank:'+k,modes[k],m===k?'hot':'')).join('')+'</div>'+(records.length?records.map(([pts,l,n,date],i)=>'<div class="tile line"><b>'+(i+1)+'位</b><div>'+levelName(l)+'　'+n+'波<br><small>'+new Date(date).toLocaleDateString('ja-JP')+'</small></div><strong>'+pts.toLocaleString()+' pt</strong></div>').join(''):'<p class="copy">まだ記録がありません。</p>'))
 }
 function settings(){
- sheet(title('設定')+'<p class="dim">ポケットディフェンス専用のセーブです。元のポケットミステリーには影響しません。</p>'+showMode()+btn('audio','効果音　'+(save.sound?'オン':'オフ'),'full')+btn('export','セーブを書き出す','full')+btn('import','セーブを読み込む','full')+'<p class="dim">'+(offline?'オフラインの準備完了':'初回は通信環境で読み込んでください')+'　•　v2.3</p>'+btn('close','戻る','full hot'))
+ sheet(title('設定')+'<p class="dim">ポケットディフェンス専用のセーブです。元のポケットミステリーには影響しません。</p>'+showMode()+btn('audio','効果音　'+(save.sound?'オン':'オフ'),'full')+btn('export','セーブを書き出す','full')+btn('import','セーブを読み込む','full')+'<p class="dim">'+(offline?'オフラインの準備完了':'初回は通信環境で読み込んでください')+'　•　v2.3.1</p>'+btn('close','戻る','full hot'))
 }
 function help(){
- sheet(title('星の城を守ろう')+'<p>① 仲間を選び、枠のある空きマスをタップします。押したまま指を動かすと射程を確認でき、離すと配置します。地面が一段高い2マスは射程＋'+HIGH_RANGE+'。配置や移動のときは、空いている高台の四隅が金色に光ります。置いた仲間をタップすると射程を確認できます。自作の道には高台がありません。</p><p>②「開始」で敵が進みます。仲間が自動で攻撃し、倒すとコインを獲得。敵が城に着くとHPが減り、ボスが着くとHPが8減ります。HPが0になると敗北です。</p><p>③ 配置した仲間をタップして強化します。Lv.3で火力型か射程型に進化。移動は準備中は無料、戦闘中は15コインです。</p><p>④ 赤い予告円に入った仲間は、着弾前に移動すると妨害を避けられます。</p><p>⑤ ゲージが満タンの仲間は必殺技が使えます。相性の良い二人の射程を重ねると連携技も使えます。</p><p class="dim">★3は拠点無傷、★2は残りHP10以上。勝利で手に入る ✦ は訓練や施設に使えます。</p>'+btn(b?'pause':'close','戻る','full hot'))
+ sheet(title('星の城を守ろう')+'<p>① 仲間を選び、枠のある空きマスをタップします。押したまま指を動かすと射程を確認でき、離すと配置します。地面が一段高い2マスは射程＋'+HIGH_RANGE+'。配置や移動のときは、今置ける高台の四隅が金色に光ります。コインが足りなくても、マスに指を置くと射程と不足額を確認できます。置いた仲間をタップすると射程を確認できます。自作の道には高台がありません。</p><p>②「開始」で敵が進みます。仲間が自動で攻撃し、倒すとコインを獲得。敵が城に着くとHPが減り、ボスが着くとHPが8減ります。HPが0になると敗北です。</p><p>③ 配置した仲間をタップして強化します。Lv.3で火力型か射程型に進化。移動は準備中は無料、戦闘中は15コインです。</p><p>④ 赤い予告円に入った仲間は、着弾前に移動すると妨害を避けられます。</p><p>⑤ ゲージが満タンの仲間は必殺技が使えます。相性の良い二人の射程を重ねると連携技も使えます。</p><p class="dim">★3は拠点無傷、★2は残りHP10以上。勝利で手に入る ✦ は訓練や施設に使えます。</p>'+btn(b?'pause':'close','戻る','full hot'))
 }
 
 
@@ -190,16 +190,19 @@ function placementPreview(map,u){
 }
 // The default selection on opening or resuming a map does not request placement.
 function showHighChoices(u,locked){
- return !locked&&!banner&&(moving||(!u&&(rangeOn||!!gesture)))
+ return !locked&&!banner&&(moving||(!u&&(rangeOn||!!gesture)))&&b.coins>=deployCost(b,chosen)
 }
 function highHint(){
- return '<span class="highHint">高台効果　射程＋'+HIGH_RANGE+'</span>'
+ return '<span class="highHint">高台効果 射程＋'+HIGH_RANGE+'</span>'
 }
 function hud(){
  if(!b)return
  let prep=b.state==='prep',n=chosen,r=roles[n],u=unitAt(b,n),s=u?power(b,u):null,locked=b.mode==='puzzle'&&b.wave>0
  const map=land(b),preview=placementPreview(map,u)
  const high=highTile(map,preview?.pad??(moving?null:u?.pad))
+ const fromHigh=preview&&moving&&highTile(map,u?.pad)
+ const cost=deployCost(b,n),missing=(!u||moving)&&!locked?Math.max(0,cost-b.coins):0
+ const currentRange=s?.range
  const choosing=showHighChoices(u,locked)
  patch('head','<div class="stats"><div><span class="title">✧ '+worldNames[b.w]+'</span><span class="gold">WAVE　'+Math.min(b.wave+(prep?1:0),b.total||Infinity)+' / '+(b.total||'∞')+'</span></div><div><div class="row"><span class="hp">♥</span>'+barEl(b.hp*5,'hpbar')+b.hp+' / 20</div><div>'+cash+b.coins+'</div></div></div>'+btn('speed',save.speed+'×')+'<button data-a="pause" aria-label="一時停止">Ⅱ</button>')
  let team='<div class="team" style="justify-content:'+(b.team.length<6?'space-evenly':'space-between')+'">'+b.team.map(i=>{
@@ -209,19 +212,31 @@ function hud(){
  let deck='<div class="preview">'+nextEnemies()+'</div>'+team
  if(preview)s=power(b,preview)
  let status=s?'<span class="minor">攻撃 '+s.atk+'　射程 '+s.range+'</span>':'<span class="minor">'+r[0]+'</span>'
- let body='<div class="line"><span class="title">'+names[n]+' '+(u?'Lv.'+u.lv:'')+'</span>'+status+(u?barEl(Math.floor(u.gauge)):'<span>'+cash+r[1]+'</span>')+'</div>'
+ const gauge=u?Math.floor(u.gauge):0
+ const resource=u?'<span class="charge">'+barEl(gauge)+'<small>'+gauge+'%</small></span>':'<span>'+cash+cost+'</span>'
+ let body='<div class="line"><span class="title">'+names[n]+' '+(u?'Lv.'+u.lv:'')+'</span>'+status+resource+'</div>'
  let qs=u?linked(b,n):[],q=qs[0],ready=!!q&&q.a.gauge>=100&&q.z.gauge>=100
- let hint=prep&&u&&!rangeOn&&!moving&&!b.wave?'仲間を選んで空きマスをタップ':moving?'移動先のマスを選択':!u?(b.coins<r[1]?'コインが足りません':'空きマスをタップ　｜　'+r[5]):(u.branch?r[6+u.branch]:r[0])+'　'+(q?'連携　'+q.p[2]:'必殺　'+r[5])
- if(high){
-  hint=highHint()+'　'+(s.range-HIGH_RANGE)+' → '+s.range
-  if(!preview&&!moving)hint+='　'+(q?'連携 '+q.p[2]:'必殺 '+r[5])
- }else if(choosing&&!preview&&(moving||b.coins>=r[1])&&map.pads.some((_,p)=>highTile(map,p)&&!b.hero.some(v=>v.pad===p))){
+ let hint
+ const skillName=q?'連携 '+q.p[2]:'必殺 '+r[5]
+ if(high||fromHigh){
+  // A move compares the two actual ranges, including evolution and temporary buffs.
+  const before=preview&&u?currentRange:s.range-HIGH_RANGE
+  const change=before===s.range?s.range+'のまま':before+' → '+s.range
+  hint=(high?highHint():'<span class="descent">高台を降りる 射程−'+HIGH_RANGE+'</span>')+
+       ' <span class="rangeValue">'+change+'</span>'
+  if(!preview)hint+=' <span class="skillName">'+skillName+'</span>'
+ }else if(choosing&&!preview&&map.pads.some((_,p)=>highTile(map,p)&&!b.hero.some(v=>v.pad===p))){
   hint=(moving?'移動先を選択':'空きマスをタップ')+'　<span class="highHint">四隅が光る高台は射程＋'+HIGH_RANGE+'</span>'
- }
- body+='<div class="line"><span class="minor">'+hint+'</span>'+(u?'<small>'+Math.floor(u.gauge)+'%</small>':'')+'</div><div class="row">'
+ }else if(missing)hint=moving?'移動に必要なコインが不足':'配置に必要なコインが不足'
+ else if(moving)hint='移動先のマスを選択'
+ else if(!u)hint='空きマスをタップ　｜　'+r[5]
+ else if(prep&&!rangeOn&&!b.wave)hint='仲間を選んで空きマスをタップ'
+ else hint=(u.branch?r[6+u.branch]:r[0])+'　'+skillName
+ if(missing)hint+=' <strong class="shortage">あと'+missing+'コイン</strong>'
+ body+='<div class="minor hintLine">'+hint+'</div><div class="row">'
  if(moving)body+=btn('cancel','やめる')
  else if(u){
- if(!locked)body+=btn('move','移動'+(prep?'':' 15'))
+ if(!locked)body+=btn('move','移動'+(cost?' '+cost:''))
  if(u.lv<3&&!locked)body+=btn('up',(u.lv===1?'強化 ':'進化 ')+cash+price(u),'',b.coins<price(u))
  else body+=btn('info','詳細')
  }
@@ -246,11 +261,17 @@ function place(p){
   const v=unitAt(b,chosen)
   if(highTile(land(b),v.pad))HighGround.arrive(v,moving&&b.state==='fight')
   else fx('burst',v.x,v.y,colors[v.i],42)
-  tone('up');moving=false;rangeOn=true;persist();hud()
+  details=highTile(land(b),v.pad);tone('up');moving=false;rangeOn=true;persist();hud()
  }else toast(b.mode==='puzzle'&&b.wave?'戦闘開始後は配置が固定です':'コインが足りません')
 }
 // Pointer coordinates are converted exactly once, including on a mirrored stage.
 let hoverCell=-1,gesture=null
+function hover(n){
+ if(hoverCell===n)return
+ hoverCell=n
+ // Update the dock on the same frame as the range circle, even on a quick swipe.
+ if(view==='battle'&&b&&(moving||!unitAt(b,chosen)))uiTick=-1
+}
 function pointerCell(e){
  const r=canvas.getBoundingClientRect()
  return cellAt((e.clientX-r.left)*COLS*TILE/r.width,(e.clientY-r.top)*ROWS*TILE/r.height,!!b?.mirror)
@@ -269,7 +290,7 @@ function chooseCell(n,dragged){
  }else rangeOn=false
 }
 function clearGesture(){
- hoverCell=-1;gesture=null
+ hover(-1);gesture=null
 }
 canvas.addEventListener('pointerdown',e=>{
  if(!e.isPrimary||e.button!==0||!modal.hidden||view!=='editor'&&(!b||finished||banner))return
@@ -277,14 +298,14 @@ canvas.addEventListener('pointerdown',e=>{
  if(!isCell(n))return
  e.preventDefault();canvas.setPointerCapture(e.pointerId)
  gesture={id:e.pointerId,view,start:n,chosen,moving}
- hoverCell=n
+ hover(n)
  if(view==='editor')editCell(n,true)
 })
 canvas.addEventListener('pointermove',e=>{
  if(!e.isPrimary||!modal.hidden)return
  let n=pointerCell(e)
  if(n===hoverCell)return
- hoverCell=n
+ hover(n)
  if(gesture?.id===e.pointerId&&view==='editor'&&isCell(n))editCell(n,false)
 })
 canvas.addEventListener('pointerup',e=>{
@@ -295,7 +316,7 @@ canvas.addEventListener('pointerup',e=>{
  if(view==='editor'){savePlan();return}
  if(action.chosen===chosen&&action.moving===moving)chooseCell(n,action.start!==n)
 })
-canvas.addEventListener('pointerleave',()=>{hoverCell=-1})
+canvas.addEventListener('pointerleave',()=>hover(-1))
 for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
  if(gesture?.id===e.pointerId){clearGesture();if(view==='editor')savePlan()}
 })

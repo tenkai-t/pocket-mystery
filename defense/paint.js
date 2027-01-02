@@ -258,7 +258,7 @@ function drawSites(map,t,X,u){
  }
  if(!preview)return
  let x=X(preview.x),y=preview.y,r=power(b,preview).range
- let ok=b.coins>=(u?(b.state==='prep'?0:15):roles[chosen][1])
+ const ok=b.coins>=deployCost(b,chosen)
  oval(x,y,r,r,ok?'#14dfff28':'#ff3b4227',ok?'#d3fffb':'#ff7969',2)
  for(let q of b.hero)if(q!==u&&pairs.some(a=>a[0]===q.i&&a[1]===chosen||a[0]===chosen&&a[1]===q.i)&&dist(preview,q)<=r+power(b,q).range){
   g.setLineDash([6,4]);line([[x,y],[X(q.x),q.y]],'#fff49e',3);g.setLineDash([])

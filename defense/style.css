@@ -81,3 +81,15 @@ button,input{font:inherit;color:inherit}button{cursor:pointer;font-weight:700;bo
 
 
 .detail .highHint,.sheet .highHint{font-weight:800;color:#ffdf79}
+.detail .charge{display:flex;align-items:center;gap:1cqw}
+.detail .charge small,.detail .rangeValue{font-variant-numeric:tabular-nums}
+.detail .charge small{font-size:3.1cqw;min-width:7.8cqw;text-align:right}
+.detail .minor{font-size:min(3.9cqw,max(11px,3.15cqw))}
+.detail .hintLine{line-height:1.35}
+.detail .rangeValue{color:#fff9df;font-weight:700;margin-inline:.5cqw;white-space:nowrap}
+.detail .skillName{font-size:min(3.5cqw,max(10px,3cqw))}
+.detail .shortage,.detail .descent{color:#ffb9ac;font-weight:800}
+@container (max-width: 300px){
+ .detail .hintLine{letter-spacing:-.03em}
+ .detail .rangeValue{margin-inline:0}
+}

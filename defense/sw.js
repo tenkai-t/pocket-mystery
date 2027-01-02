@@ -1,4 +1,4 @@
-const version='pd-kingdom-v5',base=self.registration.scope
+const version='pd-kingdom-v6',base=self.registration.scope
 const files=['index.html','app.js','world.js','paint.js','battle.js','manifest.webmanifest','style.css','art/icon192.png','art/icon512.png','art/foes.webp','effects.js','highground.js','course.js','art/forts.webp','../actors.js','../cast-data.js','../walk-data.js','../cast.png',...Array.from({length:12},(_,i)=>'art/t'+i+'.webp'),...Array.from({length:12},(_,i)=>'art/m'+i+'.webp')]
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(version)
